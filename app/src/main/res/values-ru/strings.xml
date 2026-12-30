@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tonic</string>
+
+    <!-- Header -->
+    <string name="tonic_subtitle">Тюнер и распознавание аккордов</string>
+
+    <!-- Status chip -->
+    <string name="tonic_status_idle">Готово</string>
+    <string name="tonic_status_waiting">Слушаю…</string>
+    <string name="tonic_status_in_tune">Настроено</string>
+    <string name="tonic_status_out_of_tune">Отклонение</string>
+
+    <!-- Primary actions -->
+    <string name="tonic_listen_action">Слушать</string>
+    <string name="tonic_stop_action">Остановить</string>
+    <string name="tonic_retry_action">Повторить</string>
+    <string name="tonic_open_settings_action">Открыть настройки</string>
+
+    <!-- Hero note panel -->
+    <string name="tonic_note_placeholder">—</string>
+    <string name="tonic_waiting_hint">Сыграйте ноту…</string>
+    <string name="tonic_idle_hint">Нажмите «Слушать», чтобы начать настройку</string>
+    <string name="tonic_frequency_format">%1$s Hz</string>
+    <string name="tonic_cents_format">%1$s ct</string>
+
+    <!-- Tuning gauge -->
+    <string name="tonic_gauge_description">Шкала настройки, %1$s ct, %2$s</string>
+    <string name="tonic_gauge_description_empty">Шкала настройки, устойчивая нота не определена</string>
+    <string name="tonic_gauge_label_minus_50">-50</string>
+    <string name="tonic_gauge_label_minus_25">-25</string>
+    <string name="tonic_gauge_label_zero">0</string>
+    <string name="tonic_gauge_label_plus_25">+25</string>
+    <string name="tonic_gauge_label_plus_50">+50</string>
+
+    <!-- Input level meter -->
+    <string name="tonic_input_level_label">Уровень сигнала</string>
+    <string name="tonic_input_level_description">Уровень сигнала, %1$d%%</string>
+    <string name="tonic_percent_format">%1$d%%</string>
+
+    <!-- Chord card -->
+    <string name="tonic_chord_title">Аккорд</string>
+    <string name="tonic_chord_none">Аккорд не определён</string>
+    <string name="tonic_chord_quality_major">Мажор</string>
+    <string name="tonic_chord_quality_minor">Минор</string>
+    <string name="tonic_confidence_format">Уверенность %1$d%%</string>
+
+    <!-- Reference A4 stepper -->
+    <string name="tonic_reference_title">Эталон A4</string>
+    <string name="tonic_reference_value_format">%1$d Hz</string>
+    <string name="tonic_reference_range">Диапазон 415–466 Hz</string>
+    <string name="tonic_reference_decrease_description">Уменьшить эталонную частоту</string>
+    <string name="tonic_reference_increase_description">Увеличить эталонную частоту</string>
+
+    <!-- Error banner -->
+    <string name="tonic_error_title">Ошибка прослушивания</string>
+    <string name="tonic_error_permission_denied">Для прослушивания нужен доступ к микрофону. Разрешите доступ и повторите попытку.</string>
+    <string name="tonic_error_audio_unavailable">Микрофон сейчас недоступен. Проверьте, что его не использует другое приложение, и повторите попытку.</string>
+    <string name="tonic_error_unknown">Во время прослушивания произошла ошибка. Попробуйте ещё раз.</string>
+
+    <!-- Permission banners -->
+    <string name="tonic_permission_required_hint">Для прослушивания потребуется доступ к микрофону.</string>
+    <string name="tonic_permission_denied_title">Доступ к микрофону запрещён</string>
+    <string name="tonic_permission_denied_message">Разрешите доступ к микрофону, чтобы настроить инструмент. Нажмите «Слушать», чтобы попробовать снова.</string>
+    <string name="tonic_permission_permanently_denied_title">Доступ к микрофону заблокирован</string>
+    <string name="tonic_permission_permanently_denied_message">Доступ к микрофону отключён в настройках системы. Включите его там, чтобы начать настройку.</string>
+</resources>

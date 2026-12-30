@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tonic</string>
+
+    <!-- Header -->
+    <string name="tonic_subtitle">Tuner &amp; chord detector</string>
+
+    <!-- Status chip -->
+    <string name="tonic_status_idle">Ready</string>
+    <string name="tonic_status_waiting">Listening…</string>
+    <string name="tonic_status_in_tune">In tune</string>
+    <string name="tonic_status_out_of_tune">Out of tune</string>
+
+    <!-- Primary actions -->
+    <string name="tonic_listen_action">Listen</string>
+    <string name="tonic_stop_action">Stop</string>
+    <string name="tonic_retry_action">Retry</string>
+    <string name="tonic_open_settings_action">Open settings</string>
+
+    <!-- Hero note panel -->
+    <string name="tonic_note_placeholder">—</string>
+    <string name="tonic_waiting_hint">Play a note…</string>
+    <string name="tonic_idle_hint">Tap Listen to start tuning</string>
+    <string name="tonic_frequency_format">%1$s Hz</string>
+    <string name="tonic_cents_format">%1$s ct</string>
+
+    <!-- Tuning gauge -->
+    <string name="tonic_gauge_description">Tuning gauge, %1$s ct, %2$s</string>
+    <string name="tonic_gauge_description_empty">Tuning gauge, no stable note</string>
+    <string name="tonic_gauge_label_minus_50">-50</string>
+    <string name="tonic_gauge_label_minus_25">-25</string>
+    <string name="tonic_gauge_label_zero">0</string>
+    <string name="tonic_gauge_label_plus_25">+25</string>
+    <string name="tonic_gauge_label_plus_50">+50</string>
+
+    <!-- Input level meter -->
+    <string name="tonic_input_level_label">Input level</string>
+    <string name="tonic_input_level_description">Input level, %1$d%%</string>
+    <string name="tonic_percent_format">%1$d%%</string>
+
+    <!-- Chord card -->
+    <string name="tonic_chord_title">Chord</string>
+    <string name="tonic_chord_none">No chord detected</string>
+    <string name="tonic_chord_quality_major">Major</string>
+    <string name="tonic_chord_quality_minor">Minor</string>
+    <string name="tonic_confidence_format">Confidence %1$d%%</string>
+
+    <!-- Reference A4 stepper -->
+    <string name="tonic_reference_title">Reference A4</string>
+    <string name="tonic_reference_value_format">%1$d Hz</string>
+    <string name="tonic_reference_range">Range 415–466 Hz</string>
+    <string name="tonic_reference_decrease_description">Decrease reference pitch</string>
+    <string name="tonic_reference_increase_description">Increase reference pitch</string>
+
+    <!-- Error banner -->
+    <string name="tonic_error_title">Listening error</string>
+    <string name="tonic_error_permission_denied">Microphone access is required to listen. Allow microphone access and try again.</string>
+    <string name="tonic_error_audio_unavailable">The microphone is unavailable right now. Check that it is not in use and try again.</string>
+    <string name="tonic_error_unknown">Something went wrong while listening. Please try again.</string>
+
+    <!-- Permission banners -->
+    <string name="tonic_permission_required_hint">Microphone access is needed to listen.</string>
+    <string name="tonic_permission_denied_title">Microphone access denied</string>
+    <string name="tonic_permission_denied_message">Allow microphone access to tune your instrument. Tap Listen to try again.</string>
+    <string name="tonic_permission_permanently_denied_title">Microphone access blocked</string>
+    <string name="tonic_permission_permanently_denied_message">Microphone access is turned off in system settings. Enable it there to start tuning.</string>
+</resources>

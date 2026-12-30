@@ -1,0 +1,107 @@
+# Class registry — presentation (Tonic)
+
+All packages are rooted at `com.tonic.app`; source root `app/src/main/java/com/tonic/app`.
+Public API below is exact and stable for DI and tests.
+
+## Core UI (`core/ui`)
+
+| Type | Layer | File | Signature / parameters | Dependencies |
+|---|---|---|---|---|
+| `UiText` (sealed interface) | presentation (core) | `core/ui/UiText.kt` | `data class Resource(@StringRes val resId: Int, val args: List<Any> = emptyList()) : UiText`; `data class Dynamic(val value: String) : UiText` | `androidx.annotation.StringRes`, Compose `stringResource` |
+| `UiText.asString()` | presentation (core) | `core/ui/UiText.kt` | `@Composable fun UiText.asString(): String` | `stringResource` |
+| `UiText.asString(context)` | presentation (core) | `core/ui/UiText.kt` | `fun UiText.asString(context: Context): String` | `Context.getString` (non-composable contexts only) |
+| `AppTheme` | presentation (core) | `core/ui/theme/AppTheme.kt` | `@Composable fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit)` | `MaterialTheme`, internal `TonicLightColorScheme`/`TonicDarkColorScheme`, internal `TonicTypography`, `Surface` (app background) |
+| `Spacing` (object) | presentation (core) | `core/ui/theme/Spacing.kt` | `xs = 4.dp`, `sm = 8.dp`, `md = 12.dp`, `lg = 16.dp`, `xl = 24.dp`, `xxl = 32.dp` | `androidx.compose.ui.unit.dp` |
+
+Internal (not public API): `TonicLightColorScheme`, `TonicDarkColorScheme` (`core/ui/theme/Color.kt`), `TonicTypography` (`core/ui/theme/Type.kt`).
+
+## Navigation (`navigation`)
+
+| Type | Layer | File | Signature / parameters | Dependencies |
+|---|---|---|---|---|
+| `NavigationConfig` (sealed interface) | navigation | `navigation/NavigationConfig.kt` | `@Serializable data object Tonic : NavigationConfig` | `kotlinx.serialization.Serializable` |
+| `AppNavGraph` | navigation | `navigation/AppNavGraph.kt` | `@Composable fun AppNavGraph(modifier: Modifier = Modifier)` — creates `rememberNavController()`, `NavHost(startDestination = NavigationConfig.Tonic)`, destination `composable<NavigationConfig.Tonic> { TonicScreen() }`. Owns the `NavHostController`. | `navigation-compose`, `TonicScreen` |
+
+## Presentation models (`feature/tonic/presentation/model`)
+
+| Type | File | Definition |
+|---|---|---|
+| `PermissionStatusUi` (enum) | `model/PermissionStatusUi.kt` | `UNKNOWN`, `GRANTED`, `DENIED_CAN_ASK_AGAIN`, `DENIED_PERMANENTLY` |
+| `ChordQualityUi` (enum) | `model/ChordQualityUi.kt` | `MAJOR`, `MINOR` |
+| `NoteUi` (`@Immutable data class`) | `model/NoteUi.kt` | `NoteUi(noteName: String, octave: Int, frequencyText: String, cents: Int, centsText: String, isInTune: Boolean, confidencePercent: Int)` — `noteName` sharp Latin (`C`, `C#`, … `B`), `frequencyText` e.g. `"440.0"`, `cents` `-50..50`, `centsText` signed (`"+12"`, `"0"`, `"-7"`), `isInTune` = `|cents| <= 5` |
+| `IN_TUNE_TOLERANCE_CENTS` | `model/NoteUi.kt` | top-level `const val IN_TUNE_TOLERANCE_CENTS: Int = 5` |
+| `ChordUi` (`@Immutable data class`) | `model/ChordUi.kt` | `ChordUi(symbol: String, quality: ChordQualityUi, confidencePercent: Int)` — `symbol` e.g. `"Am"`, `"C"`, `"F#m"`; `confidencePercent` `0..100` |
+
+## MVI (`feature/tonic/presentation/mvi`)
+
+| Type | File | Definition |
+|---|---|---|
+| `TonicUiState` (`@Immutable data class`) | `mvi/TonicUiState.kt` | `TonicUiState(isListening: Boolean = false, note: NoteUi? = null, chord: ChordUi? = null, inputLevel: Float = 0f, referenceA4Hz: Int = 440, permission: PermissionStatusUi = PermissionStatusUi.UNKNOWN, error: UiText? = null)`. Derived (computed, read-only): `isDetecting`, `isWaiting`, `canIncreaseReference`, `canDecreaseReference`, `inputLevelPercent: Int`. No mutable collections. |
+| Reference constants | `mvi/TonicUiState.kt` | top-level: `TONIC_MIN_REFERENCE_A4_HZ = 415`, `TONIC_MAX_REFERENCE_A4_HZ = 466`, `TONIC_DEFAULT_REFERENCE_A4_HZ = 440`, `TONIC_REFERENCE_STEP_HZ = 1` |
+| `TonicUiEvent` (sealed interface) | `mvi/TonicUiEvent.kt` | `data object StartClicked`; `data object StopClicked`; `data object RetryClicked`; `data object IncreaseReferenceClicked`; `data object DecreaseReferenceClicked`; `data object OpenSettingsClicked`; `data class PermissionResult(val granted: Boolean, val canAskAgain: Boolean)`; `data class PermissionStateChecked(val granted: Boolean)` |
+| `TonicUiEffect` (sealed interface) | `mvi/TonicUiEffect.kt` | `data object RequestMicrophonePermission`; `data object OpenAppSettings` |
+
+State mapping for UX states: idle = `!isListening && note == null && error == null`; listening/waiting = `isListening && note == null`; detecting = `isListening && note != null`; permissionRequired = `permission == UNKNOWN`; permissionDenied = `permission == DENIED_CAN_ASK_AGAIN`; permissionPermanentlyDenied = `permission == DENIED_PERMANENTLY`; error+retry = `error != null`; disabled = `canDecreaseReference`/`canIncreaseReference` false at 415/466 Hz.
+
+## Mapper (`feature/tonic/presentation/mapper/TonicUiMapper.kt`)
+
+Top-level functions (no class):
+
+- `fun TonicError.toUiText(): UiText` — `PermissionDenied` → `R.string.tonic_error_permission_denied`, `AudioUnavailable` → `R.string.tonic_error_audio_unavailable`, `UnknownError` → `R.string.tonic_error_unknown`.
+- `fun DetectedNote.toNoteUi(): NoteUi` — formats frequency (`Locale.US`, 1 decimal), signed cents, sanitizes non-finite values, `isInTune` within ±5 ct.
+- `fun DetectedChord.toChordUi(): ChordUi`
+- `fun PitchClass.toSymbol(): String` — `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, `G#`, `A`, `A#`, `B`.
+- `fun ChordQuality.toUiQuality(): ChordQualityUi`
+- `fun buildChordSymbol(root: PitchClass, quality: ChordQuality): String` — sharp root + `""` major / `"m"` minor.
+- `fun sanitizeInputLevel(level: Float): Float` — non-finite → `0f`, else `coerceIn(0f, 1f)`.
+
+## ViewModel (`feature/tonic/presentation/viewmodel`)
+
+| Type | File | Signature | Dependencies |
+|---|---|---|---|
+| `TonicViewModel` | `viewmodel/TonicViewModel.kt` | `class TonicViewModel(private val observeTonicAnalysisUseCase: ObserveTonicAnalysisUseCase) : ViewModel()` — public members: `val state: StateFlow<TonicUiState>`, `val effects: Flow<TonicUiEffect>`, `fun onEvent(event: TonicUiEvent): Unit`. Private: `captureJob: Job?`, `captureGeneration`, `lastError`; collects in `viewModelScope`; `Channel<TonicUiEffect>(Channel.BUFFERED).receiveAsFlow()` | `ObserveTonicAnalysisUseCase` only; `androidx.lifecycle.ViewModel`, `viewModelScope`; kotlinx.coroutines; presentation mvi/mapper/model |
+
+Behaviour summary:
+- `StartClicked`: `GRANTED` → start collecting with `referenceA4Hz.toFloat()`; `UNKNOWN`/`DENIED_CAN_ASK_AGAIN` → `RequestMicrophonePermission`; `DENIED_PERMANENTLY` → `OpenAppSettings`.
+- `PermissionResult(granted=true, ...)`: permission `GRANTED`, clears error, starts listening immediately (the only auto-start on grant). Denied: `DENIED_CAN_ASK_AGAIN` if `canAskAgain` else `DENIED_PERMANENTLY`, clears error.
+- `PermissionStateChecked(granted)`: granted → `GRANTED` (clears a `PermissionDenied` error, never auto-starts); revoked while granted → `UNKNOWN`.
+- `Increase/DecreaseReferenceClicked`: ±1 Hz clamped 415..466, no-op at bounds; while listening cancels capture, clears note/chord/level and restarts collection with the new float reference, staying listening.
+- `StopClicked`: cancels capture, clears note/chord/inputLevel/error, returns idle. Clearing the ViewModel cancels capture via `viewModelScope`.
+- `RetryClicked`: `DENIED_PERMANENTLY` → `OpenAppSettings`; `GRANTED` and last error not `PermissionDenied` → restart listening; otherwise → `RequestMicrophonePermission`.
+- Failure: stops listening, clears note/chord/level, sets `error = error.toUiText()`, keeps `lastError` for Retry. `CancellationException` rethrown, never shown.
+- `OpenSettingsClicked` → `OpenAppSettings`.
+
+## UI (`feature/tonic/presentation/ui`)
+
+| Composable | File | Signature | Notes / dependencies |
+|---|---|---|---|
+| `TonicScreen` | `ui/TonicScreen.kt` | `@Composable fun TonicScreen(viewModel: TonicViewModel = koinViewModel())` | Checks `LocalContext`, `LocalActivity`, `LocalLifecycleOwner`; `rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission())` dispatches `PermissionResult(granted, canAskAgain = activity?.shouldShowRequestPermissionRationale(RECORD_AUDIO) == true)`; lifecycle ON_RESUME (plus initial RESUMED check) dispatches `PermissionStateChecked(ContextCompat.checkSelfPermission == GRANTED)`; `LaunchedEffect(viewModel, context)` collects `effects`: `RequestMicrophonePermission` → `launcher.launch(RECORD_AUDIO)`, `OpenAppSettings` → `Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))`; collects state via `collectAsStateWithLifecycle()`; renders `TonicView`. Imports `org.koin.compose.viewmodel.koinViewModel`. |
+| `TonicView` | `ui/TonicView.kt` | `@Composable fun TonicView(state: TonicUiState, onEvent: (TonicUiEvent) -> Unit, modifier: Modifier = Modifier)` | Stateless; vertical scroll + `WindowInsets.safeDrawing`; header, conditional error/permission banner, `NoteHeroPanel`, `ChordCard`, `ReferenceStepperCard`, primary Listen/Stop button (min 56dp) + permission-required hint. Light + dark previews (detecting, waiting, error, permission blocked, large font 1.3x). |
+| `TonicStatusChip` | `ui/component/TonicStatusChip.kt` | `@Composable fun TonicStatusChip(text: String, modifier: Modifier = Modifier, containerColor: Color = MaterialTheme.colorScheme.surfaceVariant, contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, icon: ImageVector? = null)` | Pill chip; icon decorative (`contentDescription = null`). |
+| `TuningGauge` | `ui/component/TuningGauge.kt` | `@Composable fun TuningGauge(cents: Int, centsText: String, isInTune: Boolean, active: Boolean, modifier: Modifier = Modifier)` | Canvas semicircle -50..+50 with ticks, ±5 ct zone, needle snapped to centre when `isInTune`; localized `contentDescription` via `tonic_gauge_description` / `tonic_gauge_description_empty`; scale labels from resources. |
+| `InputLevelMeter` | `ui/component/InputLevelMeter.kt` | `@Composable fun InputLevelMeter(level: Float, levelPercent: Int, modifier: Modifier = Modifier)` | Label + percent + Canvas bar; localized `contentDescription` (`tonic_input_level_description`). |
+| `NoteHeroPanel` | `ui/component/NoteHeroPanel.kt` | `@Composable fun NoteHeroPanel(state: TonicUiState, modifier: Modifier = Modifier)` | Hero card: status chip, big note + octave, frequency, signed cents pill, `TuningGauge`, `InputLevelMeter`; waiting/idle placeholder with hint. |
+| `ChordCard` | `ui/component/ChordCard.kt` | `@Composable fun ChordCard(chord: ChordUi?, modifier: Modifier = Modifier)` | Symbol, localized major/minor chip, confidence text/bar; null → `tonic_chord_none`. |
+| `ReferenceStepperCard` | `ui/component/ReferenceStepperCard.kt` | `@Composable fun ReferenceStepperCard(referenceA4Hz: Int, canDecrease: Boolean, canIncrease: Boolean, onDecrease: () -> Unit, onIncrease: () -> Unit, modifier: Modifier = Modifier)` | Card with title, range caption, 48dp IconButtons (disabled at bounds) and `"<n> Hz"` value. |
+| `TonicNoticeCard` | `ui/component/TonicNoticeCard.kt` | `@Composable fun TonicNoticeCard(title: String, message: String, modifier: Modifier = Modifier, containerColor: Color = MaterialTheme.colorScheme.errorContainer, contentColor: Color = MaterialTheme.colorScheme.onErrorContainer, icon: ImageVector? = null, actionLabel: String? = null, onAction: (() -> Unit)? = null)` | Banner for error (Retry action) and permission notices (permanent denial → Open settings action); action Button min 48dp. |
+
+Internal preview-only sample helpers (not public API): `internal fun sampleNoteUi(...)`, `internal fun sampleChordUi(...)`, `internal fun sampleTonicUiState(...)` in `ui/TonicPreviewSamples.kt` (literals live only here and in `@Preview` functions).
+
+## Resources (`app/src/main/res`)
+
+- `values/strings.xml` (English base; keeps `app_name`) and `values-ru/strings.xml` (Russian) — identical 44-key sets:
+  `app_name`, `tonic_subtitle`, `tonic_status_idle`, `tonic_status_waiting`, `tonic_status_in_tune`, `tonic_status_out_of_tune`, `tonic_listen_action`, `tonic_stop_action`, `tonic_retry_action`, `tonic_open_settings_action`, `tonic_note_placeholder`, `tonic_waiting_hint`, `tonic_idle_hint`, `tonic_frequency_format` (`%1$s Hz`), `tonic_cents_format` (`%1$s ct`), `tonic_gauge_description`, `tonic_gauge_description_empty`, `tonic_gauge_label_minus_50`, `tonic_gauge_label_minus_25`, `tonic_gauge_label_zero`, `tonic_gauge_label_plus_25`, `tonic_gauge_label_plus_50`, `tonic_input_level_label`, `tonic_input_level_description`, `tonic_percent_format`, `tonic_chord_title`, `tonic_chord_none`, `tonic_chord_quality_major`, `tonic_chord_quality_minor`, `tonic_confidence_format`, `tonic_reference_title`, `tonic_reference_value_format`, `tonic_reference_range`, `tonic_reference_decrease_description`, `tonic_reference_increase_description`, `tonic_error_title`, `tonic_error_permission_denied`, `tonic_error_audio_unavailable`, `tonic_error_unknown`, `tonic_permission_required_hint`, `tonic_permission_denied_title`, `tonic_permission_denied_message`, `tonic_permission_permanently_denied_title`, `tonic_permission_permanently_denied_message`.
+
+(Exact source of truth: `app/src/main/res/values/strings.xml`; the key set is validated to match `values-ru/strings.xml` 1:1.)
+
+## DI wiring note (for di-engineer)
+
+- `TonicViewModel` needs only `ObserveTonicAnalysisUseCase`: `viewModel { TonicViewModel(get()) }` in `tonicModule`.
+- No new Koin bindings are required by Screen/View/theme/navigation.
+- `TonicScreen` resolves its ViewModel via `koinViewModel<TonicViewModel>()` inside `AppNavGraph`'s `NavigationConfig.Tonic` destination.
+
+## Build notes / risks observed (outside presentation write scope)
+
+- `core/audio/AndroidAudioFrameSource.kt` (scaffold-owned, not edited) references `currentCoroutineContext().isActive` without `import kotlinx.coroutines.isActive` → `:app:compileDebugKotlin` fails until that import is added (verified: with only that import added in a temp copy, all presentation + domain + navigation code compiles with zero warnings).
+- `:app:assembleDebug` fails at `checkDebugAarMetadata`: navigation-compose 2.10.2 / compose 1.13.1 / material3 1.5.0 require `compileSdk >= 37` while `app/build.gradle.kts` uses `compileSdk = 36` (Gradle files are out of presentation scope).
+- `/usr/lib/jvm/java-17-openjdk-amd64` is a JRE without `javac`; JDK with compiler is available at `~/.sdkman/candidates/java/25.0.2-tem`.
