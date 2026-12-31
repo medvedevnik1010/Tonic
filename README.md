@@ -1,0 +1,142 @@
+# Tonic
+
+**Tonic** — офлайн-тюнер и распознаватель аккордов для Android. Приложение слушает микрофон, определяет звучащую ноту с октавой (например, `E4`, `F#3`), показывает её частоту и отклонение в центах от ближайшей ступени равномерно темперированного строя, а также оценивает мажорное или минорное трезвучие (например, `Am`, `C`, `F#m`).
+
+Приложение полностью автономно: не требует сети, аккаунтов и не сохраняет историю или настройки на устройство.
+
+## Возможности
+
+- **Тюнер**
+  - Определение высоты тона в диапазоне **E2 (82.41 Гц) — C6 (1046.50 Гц)** с точностью лучше ±10 центов для чистых тонов.
+  - Научная нотация с диезами (`C`, `C#`, `D`, … `B`), октава (C4 — средняя до).
+  - Частота в герцах, отклонение в центах (−50…+50), полукруглая шкала настройки с иглой и зоной «в строю» (±5 центов), индикатор уровня входного сигнала.
+  - Сглаживание: показывается только устойчивая нота; при тишине/шуме устаревшая нота очищается не позже чем через 1 секунду.
+- **Эталон A4**
+  - По умолчанию 440 Гц; меняется шагом 1 Гц в диапазоне **415…466 Гц** (оркестровый строй 442/443 Гц, барочный 415 Гц и т. п.).
+  - При изменении эталона центы и нота пересчитываются, активный поток анализа перезапускается.
+- **Аккорды**
+  - 24 мажорных и минорных трезвучия от C до B.
+  - Символ аккорда, качество (мажор/минор), уверенность распознавания; отдельное состояние «Аккорд не определён».
+  - Одиночная нота с богатыми обертонами не принимается за аккорд.
+- **Управление прослушиванием**
+  - Кнопка Listen/Stop, автоматическая остановка при ошибке, освобождение микрофона при остановке и очистке экрана.
+  - Понятные состояния ошибок (нет разрешения, микрофон недоступен, неизвестная ошибка) с действием «Повторить».
+- **Разрешение на микрофон**
+  - Запрос разрешения `RECORD_AUDIO` по нажатию Listen, объяснение при отказе, переход в системные настройки при постоянном отказе, синхронизация при возврате в приложение.
+- **Интерфейс**
+  - Material 3, светлая и тёмная темы, строки на английском и русском языках, поддержка увеличенных шрифтов (проверено 1.3×), content descriptions для шкалы и индикатора уровня, размеры целей ≥ 48 dp.
+- **Приватность**
+  - Нет сети, интернета и сторонних SDK; аудио обрабатывается локально и не записывается.
+
+## Как пользоваться
+
+1. Нажмите **Слушать / Listen** — приложение запросит доступ к микрофону.
+2. Сыграйте ноту или аккорд: на экране появятся нота с октавой, частота, отклонение в центах, стрелка шкалы и (при аккорде) карточка аккорда.
+3. При необходимости выставьте эталон **Эталон A4** кнопками −/+ под свой ансамбль.
+4. Нажмите **Остановить / Stop**, чтобы освободить микрофон.
+
+## Технологический стек
+
+- **Язык:** Kotlin (Kotlin Compose compiler plugin 2.5.0), Java 17 target
+- **UI:** Jetpack Compose, Material 3, Navigation Compose (type-safe destination `NavigationConfig.Tonic`)
+- **Архитектура:** MVI, Coroutines/Flow, Koin 4.2.2
+- **Сборка:** Gradle 9.6.0, AGP 9.5.3, Compose BOM 2026.12.00
+- **SDK:** `minSdk = 26`, `targetSdk = 36`, `compileSdk = 37` + `compileSdkMinor = 2`
+- **Тесты:** JUnit 4, kotlinx-coroutines-test, Turbine, MockK, Compose UI Test, AndroidX Test
+
+> `compileSdk 37.2` требуется используемыми версиями Compose 1.13.1 / Navigation 2.10.2 (им нужен минимум 37.1). `targetSdk` при этом остаётся 36. Для сборки должен быть установлен Android SDK Platform 37.2 (`platforms/android-37.2`).
+
+## Сборка и запуск
+
+Требования:
+- JDK 17 с компилятором (`javac`), например `/usr/lib/jvm/java-17-openjdk-amd64`
+- Android SDK с платформами `android-36`, `android-37.2`, build-tools 36.0.0
+- Файл `local.properties` с `sdk.dir=/путь/к/Android/Sdk`
+
+```bash
+# Сборка debug APK
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew :app:assembleDebug --console=plain
+
+# APK: app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.tonic.app/.MainActivity
+```
+
+Если Gradle видит устаревший toolchain после изменения окружения, остановите демоны и повторите:
+
+```bash
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew --stop
+```
+
+### Тесты
+
+```bash
+# JVM-тесты (домен, ViewModel, маппер): 64 теста
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew :app:testDebugUnitTest --console=plain
+
+# Инструментальные тесты (Compose UI, Koin, MainActivity smoke): 16 тестов
+# Нужен запущенный эмулятор/устройство; при нескольких устройствах задайте ANDROID_SERIAL
+ANDROID_SERIAL=emulator-5554 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+  ./gradlew :app:connectedDebugAndroidTest --console=plain
+```
+
+Покрытие тестами: точность определения нот E2…C6 и центов, смена эталона A4, тишина/шум/транзиенты, все 24 трезвучия и отсутствие ложного аккорда на одиночной ноте с гармониками, маппинг ошибок и отмена, permission-сценарии и start/stop в ViewModel, состояния экрана и forwarding событий в Compose, запуск Koin и навигации.
+
+## Структура проекта
+
+```text
+app/src/main/java/com/tonic/app/
+├── App.kt                         # Application, запуск Koin (dispatcherModule + tonicModule)
+├── MainActivity.kt                # enableEdgeToEdge + AppTheme { AppNavGraph() }
+├── core/
+│   ├── audio/                     # AudioFrameSource, AudioFrame, AndroidAudioFrameSource, AudioCaptureException
+│   ├── di/DispatcherModule.kt     # IO/Default диспетчеры с qualifier'ами
+│   └── ui/
+│       ├── UiText.kt              # Resource/Dynamic текст
+│       └── theme/                 # AppTheme, Color, Type, Spacing
+├── navigation/                    # NavigationConfig (type-safe), AppNavGraph
+└── feature/tonic/
+    ├── di/TonicModule.kt          # Koin-модуль фичи
+    ├── domain/
+    │   ├── error/TonicError.kt
+    │   ├── model/                 # PitchClass, ChordQuality, DetectedNote, DetectedChord, TonicAnalysis
+    │   └── usecase/               # ObserveTonicAnalysisUseCase + DSP-хелперы
+    └── presentation/
+        ├── mvi/                   # TonicUiState, TonicUiEvent, TonicUiEffect
+        ├── model/                 # NoteUi, ChordUi, ChordQualityUi, PermissionStatusUi
+        ├── mapper/TonicUiMapper.kt
+        ├── viewmodel/TonicViewModel.kt
+        └── ui/                    # TonicScreen, TonicView, component/*, TonicPreviewSamples
+```
+
+Строковые ресурсы: `app/src/main/res/values/strings.xml` (English) и `values-ru/strings.xml` (Русский).
+
+## Архитектура
+
+- **Слои:** `presentation → domain` (data-слой отсутствует: приложению не нужны хранилище и сеть). Направление зависимостей одностороннее; `core/` не зависит от `feature/`.
+- **Единственный UseCase:** `ObserveTonicAnalysisUseCase` с одной точкой входа
+  `suspend operator fun invoke(referenceA4Hz: Float = 440f): Flow<Result<TonicAnalysis>>`.
+  Он подписывается на core-порт `AudioFrameSource` и выполняет DSP на внедрённом диспетчере (`DEFAULT_DISPATCHER_QUALIFIER`).
+- **Ошибки:** `SecurityException → TonicError.PermissionDenied`, `AudioCaptureException → TonicError.AudioUnavailable`, остальные → `TonicError.UnknownError`. `CancellationException` всегда пробрасывается до маппинга. В domain/presentation нет `throw`, `!!`, `runCatching` вокруг suspend-вызовов.
+- **Аудио:** `AndroidAudioFrameSource` (в `core/audio`) захватывает моно PCM 16 бит, 48 кГц, кадрами по 8192 сэмпла (~170 мс), работает на `IO_DISPATCHER_QUALIFIER`, при отмене коллекции освобождает `AudioRecord`.
+- **DSP (чистый Kotlin, без Android API):**
+  - высота тона — YIN-подобный алгоритм (кумулятивная средняя нормализованная разность, параболическая интерполяция пика), гейтирование по RMS и устойчивости энергии;
+  - сглаживание — 2 последовательных кадра на одну ноту, окно 3 кадра, удержание при пропадании тона 500 мс;
+  - нотная математика — равномерная темперация относительно выбранного эталона A4, научные октавы, центы −50…+50;
+  - аккорды — FFT с окном Ханна, спектральные пики, подавление гармоник (2×…16×) и сопоставление с шаблонами 24 мажорных/минорных трезвучий; аккорд считается устойчивым после 2 кадров и сбрасывается, когда кандидат пропадает;
+  - все выходные значения санитизируются: NaN/Infinity не попадают в UI.
+- **Presentation:** `TonicViewModel` зависит только от UseCase, владеет `StateFlow<TonicUiState>` и одноразовыми эффектами через `Channel<TonicUiEffect>` (`RequestMicrophonePermission`, `OpenAppSettings`). Permission-состояние хранится во ViewModel; `TonicScreen` владеет системным launcher'ом, интентом настроек и синхронизацией разрешения при `ON_RESUME`, собирает состояние через `collectAsStateWithLifecycle()`. `TonicView` — stateless.
+- **DI:** `tonicModule`: `AudioFrameSource → AndroidAudioFrameSource`, `ObserveTonicAnalysisUseCase`, `TonicViewModel`; диспетчеры — через именованные qualifier'ы из `core/di/DispatcherModule.kt`.
+
+## Ограничения и известные заметки
+
+- Распознавание аккордов рассчитано на мажорные и минорные трезвучия в тесном расположении; широкие обращения, септаккорды, sus/dim/aug и прочие качества не поддерживаются.
+- Полифоническая транскрипция (разложение аккорда по нотам) не выполняется.
+- Порог удержания стабильной ноты — 2 кадра (~340 мс), поэтому одиночный короткий щелчок не отображается как нота.
+- Не входит в scope: запись/воспроизведение аудио, история и сохранение настроек, сеть/облако, MIDI, метроном, пресеты инструментов, альтернативные строи, ландшафтные/планшетные раскладки, локали кроме английской и русской.
+- Из код-ревью (неблокирующие MINOR, зафиксированы в `.agent-state/Tonic/review-ledger.md` как deferred):
+  - `CR-1`: на широких экранах верхние риски Canvas-шкалы могут обрезаться (радиус не учитывает их выступ).
+  - `CR-2`: при уходе экрана в фон (`ON_STOP`) захват не останавливается, пока живёт ViewModel (на API 28+ фон ограничивает система, на API 26–27 — нет).
+  - `CR-3`: в тестах нет отдельного сценария «трезвучие → тишина → очистка аккорда» (текущая проверка использует одиночные синусы).
+
+Документация процесса разработки и ревью: `.agent-state/Tonic/` (`contract.md`, `project-facts.md`, `signatures.md`, `class-registry.presentation.md`, `test-report.md`, `review-ledger.md`, `review-report.md`, `code-review-report.md`).
