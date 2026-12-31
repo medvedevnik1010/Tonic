@@ -1,11 +1,16 @@
 package com.tonic.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.rememberNavController
+import com.tonic.app.feature.tonic.presentation.mvi.TonicUiEvent
 import com.tonic.app.feature.tonic.presentation.ui.SettingsScreen
 import com.tonic.app.feature.tonic.presentation.ui.TonicScreen
 import com.tonic.app.feature.tonic.presentation.viewmodel.TonicViewModel
@@ -22,6 +27,28 @@ import org.koin.compose.viewmodel.koinViewModel
 fun AppNavGraph(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
     val tonicViewModel: TonicViewModel = koinViewModel()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, tonicViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START ->
+                    tonicViewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+
+                Lifecycle.Event.ON_STOP ->
+                    tonicViewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = false))
+
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            tonicViewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     NavHost(
         navController = navController,

@@ -26,7 +26,7 @@ const val TONIC_REFERENCE_STEP_HZ = 1
  * - idle: `!isListening && note == null && error == null`
  * - listening/waiting: `isListening && note == null`
  * - detecting: `isListening && note != null`
- * - permissionRequired: `permission == UNKNOWN` (Listen requests permission)
+ * - permissionRequired: `permission == UNKNOWN` (foreground activation requests permission once)
  * - permissionDenied: `permission == DENIED_CAN_ASK_AGAIN`
  * - permissionPermanentlyDenied: `permission == DENIED_PERMANENTLY`
  * - error + retry: `error != null` (Retry re-requests permission or restarts listening)

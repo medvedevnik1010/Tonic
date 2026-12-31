@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tonic</string>
-
-    <!-- Header -->
-    <string name="tonic_subtitle">Tuner &amp; chord detector</string>
+    <string name="tonic_wordmark">tonic</string>
 
     <!-- Status chip -->
     <string name="tonic_status_idle">Ready</string>
@@ -12,15 +10,13 @@
     <string name="tonic_status_out_of_tune">Out of tune</string>
 
     <!-- Primary actions -->
-    <string name="tonic_listen_action">Listen</string>
-    <string name="tonic_stop_action">Stop</string>
     <string name="tonic_retry_action">Retry</string>
     <string name="tonic_open_settings_action">Open settings</string>
 
     <!-- Hero note panel -->
     <string name="tonic_note_placeholder">—</string>
     <string name="tonic_waiting_hint">Play a note…</string>
-    <string name="tonic_idle_hint">Tap Listen to start tuning</string>
+    <string name="tonic_idle_hint">Tuning paused</string>
     <string name="tonic_frequency_format">%1$s Hz</string>
     <string name="tonic_cents_format">%1$s ct</string>
 
@@ -66,9 +62,8 @@
     <string name="tonic_error_unknown">Something went wrong while listening. Please try again.</string>
 
     <!-- Permission banners -->
-    <string name="tonic_permission_required_hint">Microphone access is needed to listen.</string>
     <string name="tonic_permission_denied_title">Microphone access denied</string>
-    <string name="tonic_permission_denied_message">Allow microphone access to tune your instrument. Tap Listen to try again.</string>
+    <string name="tonic_permission_denied_message">Allow microphone access to tune your instrument, then try again.</string>
     <string name="tonic_permission_permanently_denied_title">Microphone access blocked</string>
     <string name="tonic_permission_permanently_denied_message">Microphone access is turned off in system settings. Enable it there to start tuning.</string>
 </resources>

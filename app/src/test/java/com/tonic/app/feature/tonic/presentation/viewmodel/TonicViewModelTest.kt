@@ -24,7 +24,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -46,14 +49,16 @@ class TonicViewModelTest {
     /**
      * Controllable [AudioFrameSource] used with the real [ObserveTonicAnalysisUseCase].
      *
-     * Tracks how many times capture was started/active so restarts and cancellation (Stop,
-     * reference change, ViewModel clear) can be asserted.
+     * Tracks how many times capture was started/active so restarts and cancellation (background,
+     * reference change, ViewModel clear) can be asserted. Supports failing either when the stream
+     * starts or after frames have already been emitted.
      */
     private class ControllableAudioFrameSource : AudioFrameSource {
         private val frames = MutableSharedFlow<AudioFrame>(
             extraBufferCapacity = 64,
             onBufferOverflow = BufferOverflow.SUSPEND,
         )
+        private val midStreamFailures = MutableSharedFlow<Throwable>(extraBufferCapacity = 1)
 
         var failure: Throwable? = null
         var totalCollections: Int = 0
@@ -66,7 +71,12 @@ class TonicViewModelTest {
             activeCollectors++
             try {
                 failure?.let { throw it }
-                frames.collect { emit(it) }
+                emitAll(
+                    merge(
+                        frames,
+                        midStreamFailures.map { error -> throw error },
+                    ),
+                )
             } finally {
                 activeCollectors--
             }
@@ -75,6 +85,11 @@ class TonicViewModelTest {
         fun emit(frame: AudioFrame) {
             check(activeCollectors > 0) { "No active capture collector to receive a frame" }
             check(frames.tryEmit(frame)) { "Unable to buffer frame" }
+        }
+
+        fun failActiveCapture(error: Throwable) {
+            check(activeCollectors > 0) { "No active capture collector to fail" }
+            check(midStreamFailures.tryEmit(error)) { "Unable to buffer failure" }
         }
     }
 
@@ -99,13 +114,18 @@ class TonicViewModelTest {
         }
     }
 
+    /**
+     * Grants permission while the app is inactive, then brings the app to the foreground so the
+     * ViewModel starts listening automatically without emitting a permission request.
+     */
     private fun TestScope.startListening(
         viewModel: TonicViewModel,
         source: ControllableAudioFrameSource,
     ) {
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
         advanceUntilIdle()
-        assertTrue("Expected listening after permission grant", viewModel.state.value.isListening)
+        assertTrue("Expected listening after activation with granted permission", viewModel.state.value.isListening)
         assertEquals(1, source.activeCollectors)
     }
 
@@ -130,16 +150,21 @@ class TonicViewModelTest {
         assertEquals(0, state.inputLevelPercent)
     }
 
-    // --- Permission flow ----------------------------------------------------
+    // --- Foreground / background lifecycle and permission flow --------------
 
     @Test
-    fun `StartClicked with UNKNOWN permission emits RequestMicrophonePermission once`() = runTest {
+    fun `AppActiveChanged true with UNKNOWN permission emits RequestMicrophonePermission once and repeats are deduped`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
 
         viewModel.effects.test {
-            viewModel.onEvent(TonicUiEvent.StartClicked)
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
             assertEquals(TonicUiEffect.RequestMicrophonePermission, awaitItem())
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+            viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+            expectNoEvents()
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = false))
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
@@ -151,34 +176,66 @@ class TonicViewModelTest {
         assertNull(state.note)
         assertNull(state.error)
         assertEquals(0, source.totalCollections)
+        assertEquals(0, source.activeCollectors)
     }
 
     @Test
-    fun `StartClicked while DENIED_CAN_ASK_AGAIN requests permission again`() = runTest {
+    fun `AppActiveChanged true with DENIED_CAN_ASK_AGAIN does not auto request or listen`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
-
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = true))
         assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, viewModel.state.value.permission)
-        assertNull(viewModel.state.value.error)
 
         viewModel.effects.test {
-            viewModel.onEvent(TonicUiEvent.StartClicked)
-            assertEquals(TonicUiEffect.RequestMicrophonePermission, awaitItem())
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
         advanceUntilIdle()
-        assertFalse(viewModel.state.value.isListening)
+
+        val state = viewModel.state.value
+        assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, state.permission)
+        assertFalse(state.isListening)
+        assertNull(state.error)
         assertEquals(0, source.totalCollections)
+        assertEquals(0, source.activeCollectors)
     }
 
     @Test
-    fun `PermissionResult granted sets GRANTED and auto starts listening`() = runTest {
+    fun `AppActiveChanged true with DENIED_PERMANENTLY does not auto request or listen`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = false))
+        assertEquals(PermissionStatusUi.DENIED_PERMANENTLY, viewModel.state.value.permission)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(PermissionStatusUi.DENIED_PERMANENTLY, state.permission)
+        assertFalse(state.isListening)
+        assertNull(state.error)
+        assertEquals(0, source.totalCollections)
+        assertEquals(0, source.activeCollectors)
+    }
+
+    @Test
+    fun `PermissionResult granted while active auto starts listening`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
 
-        startListening(viewModel, source)
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+            assertEquals(TonicUiEffect.RequestMicrophonePermission, awaitItem())
+            viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
 
         val state = viewModel.state.value
         assertEquals(PermissionStatusUi.GRANTED, state.permission)
@@ -188,6 +245,48 @@ class TonicViewModelTest {
         assertNull(state.chord)
         assertNull(state.error)
         assertEquals(1, source.totalCollections)
+        assertEquals(1, source.activeCollectors)
+    }
+
+    @Test
+    fun `PermissionResult granted while inactive sets GRANTED without starting capture`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+
+        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(PermissionStatusUi.GRANTED, state.permission)
+        assertFalse(state.isListening)
+        assertNull(state.error)
+        assertEquals(0, source.totalCollections)
+        assertEquals(0, source.activeCollectors)
+    }
+
+    @Test
+    fun `AppActiveChanged true with GRANTED permission auto starts listening`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        advanceUntilIdle()
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(PermissionStatusUi.GRANTED, state.permission)
+        assertTrue(state.isListening)
+        assertTrue(state.isWaiting)
+        assertNull(state.note)
+        assertNull(state.chord)
+        assertNull(state.error)
+        assertEquals(1, source.totalCollections)
+        assertEquals(1, source.activeCollectors)
     }
 
     @Test
@@ -267,23 +366,6 @@ class TonicViewModelTest {
     }
 
     @Test
-    fun `StartClicked in DENIED_PERMANENTLY emits OpenAppSettings`() = runTest {
-        val source = ControllableAudioFrameSource()
-        val viewModel = newViewModel(source)
-        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = false))
-
-        viewModel.effects.test {
-            viewModel.onEvent(TonicUiEvent.StartClicked)
-            assertEquals(TonicUiEffect.OpenAppSettings, awaitItem())
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
-        advanceUntilIdle()
-        assertFalse(viewModel.state.value.isListening)
-        assertEquals(0, source.totalCollections)
-    }
-
-    @Test
     fun `OpenSettingsClicked emits OpenAppSettings effect`() = runTest {
         val viewModel = newViewModel(ControllableAudioFrameSource())
 
@@ -298,11 +380,38 @@ class TonicViewModelTest {
     }
 
     @Test
-    fun `PermissionStateChecked true sets GRANTED without auto starting`() = runTest {
+    fun `PermissionStateChecked true while active auto starts listening`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
 
-        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = true))
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+            assertEquals(TonicUiEffect.RequestMicrophonePermission, awaitItem())
+            viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = true))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(PermissionStatusUi.GRANTED, state.permission)
+        assertTrue(state.isListening)
+        assertNull(state.error)
+        assertEquals(1, source.totalCollections)
+        assertEquals(1, source.activeCollectors)
+    }
+
+    @Test
+    fun `PermissionStateChecked true while inactive sets GRANTED without starting capture`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+
+        viewModel.effects.test {
+            expectNoEvents()
+            viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = true))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -310,48 +419,18 @@ class TonicViewModelTest {
         assertFalse(state.isListening)
         assertNull(state.error)
         assertEquals(0, source.totalCollections)
-
-        viewModel.effects.test {
-            viewModel.onEvent(TonicUiEvent.StartClicked)
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
-        advanceUntilIdle()
-        assertTrue(viewModel.state.value.isListening)
-        assertEquals(1, source.totalCollections)
-        assertEquals(1, source.activeCollectors)
+        assertEquals(0, source.activeCollectors)
     }
 
     @Test
-    fun `PermissionStateChecked false revokes GRANTED and leaves other states unchanged`() = runTest {
-        val viewModel = newViewModel(ControllableAudioFrameSource())
-
-        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
-        assertEquals(PermissionStatusUi.UNKNOWN, viewModel.state.value.permission)
-
-        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = true))
-        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
-        assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, viewModel.state.value.permission)
-
-        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = false))
-        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
-        assertEquals(PermissionStatusUi.DENIED_PERMANENTLY, viewModel.state.value.permission)
-
-        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = true))
-        assertEquals(PermissionStatusUi.GRANTED, viewModel.state.value.permission)
-
-        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
-        assertEquals(PermissionStatusUi.UNKNOWN, viewModel.state.value.permission)
-    }
-
-    @Test
-    fun `PermissionStateChecked true after settings grant clears PermissionDenied error`() = runTest {
+    fun `PermissionStateChecked true after settings grant clears PermissionDenied error and starts listening`() = runTest {
         val source = ControllableAudioFrameSource().apply {
             failure = SecurityException("recording permission missing")
         }
         val viewModel = newViewModel(source)
 
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
         advanceUntilIdle()
 
         val failed = viewModel.state.value
@@ -364,81 +443,211 @@ class TonicViewModelTest {
         assertEquals(0, source.activeCollectors)
 
         viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
-        assertEquals(PermissionStatusUi.UNKNOWN, viewModel.state.value.permission)
+        advanceUntilIdle()
+        assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, viewModel.state.value.permission)
 
+        source.failure = null
         viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = true))
+        advanceUntilIdle()
+
         val synced = viewModel.state.value
         assertEquals(PermissionStatusUi.GRANTED, synced.permission)
         assertNull(synced.error)
-        assertFalse(synced.isListening)
-
-        source.failure = null
-        viewModel.onEvent(TonicUiEvent.StartClicked)
-        advanceUntilIdle()
-        assertTrue(viewModel.state.value.isListening)
+        assertTrue(synced.isListening)
         assertEquals(2, source.totalCollections)
         assertEquals(1, source.activeCollectors)
+
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
     }
 
-    // --- Start and Stop -----------------------------------------------------
-
     @Test
-    fun `StopClicked cancels capture clears state and starting again works repeatedly`() = runTest {
+    fun `PermissionStateChecked false while GRANTED stops capture clears note chord and level and sets DENIED_CAN_ASK_AGAIN`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
         startListening(viewModel, source)
         emitTone(source, frames = 2)
         assertNotNull(viewModel.state.value.note)
-        val firstCollections = source.totalCollections
+        assertTrue(viewModel.state.value.inputLevel > 0f)
 
-        viewModel.onEvent(TonicUiEvent.StopClicked)
+        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, state.permission)
+        assertFalse(state.isListening)
+        assertNull(state.note)
+        assertNull(state.chord)
+        assertEquals(0f, state.inputLevel, 0f)
+        assertNull(state.error)
+        assertEquals(0, source.activeCollectors)
+        assertEquals(1, source.totalCollections)
+    }
+
+    @Test
+    fun `PermissionStateChecked false while UNKNOWN and active does not duplicate the initial permission request`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+            assertEquals(TonicUiEffect.RequestMicrophonePermission, awaitItem())
+            viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+            viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        assertEquals(PermissionStatusUi.UNKNOWN, viewModel.state.value.permission)
+        assertFalse(viewModel.state.value.isListening)
+        assertEquals(0, source.totalCollections)
+    }
+
+    @Test
+    fun `PermissionStateChecked false while UNKNOWN and inactive emits nothing until activation requests once`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+            expectNoEvents()
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+            assertEquals(TonicUiEffect.RequestMicrophonePermission, awaitItem())
+            viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        assertEquals(PermissionStatusUi.UNKNOWN, viewModel.state.value.permission)
+        assertFalse(viewModel.state.value.isListening)
+        assertEquals(0, source.totalCollections)
+    }
+
+    @Test
+    fun `PermissionStateChecked false leaves UNKNOWN and denied states unchanged`() = runTest {
+        val viewModel = newViewModel(ControllableAudioFrameSource())
+
+        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+        assertEquals(PermissionStatusUi.UNKNOWN, viewModel.state.value.permission)
+
+        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = true))
+        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+        assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, viewModel.state.value.permission)
+
+        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = false))
+        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = false))
+        assertEquals(PermissionStatusUi.DENIED_PERMANENTLY, viewModel.state.value.permission)
+    }
+
+    // --- Background / foreground capture lifecycle --------------------------
+
+    @Test
+    fun `AppActiveChanged false cancels active capture clears state and does not restart while inactive`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        startListening(viewModel, source)
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
+        assertTrue(viewModel.state.value.inputLevel > 0f)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = false))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
         advanceUntilIdle()
 
         val stopped = viewModel.state.value
+        assertEquals(PermissionStatusUi.GRANTED, stopped.permission)
         assertFalse(stopped.isListening)
         assertNull(stopped.note)
         assertNull(stopped.chord)
         assertEquals(0f, stopped.inputLevel, 0f)
         assertNull(stopped.error)
         assertEquals(0, source.activeCollectors)
+        assertEquals(1, source.totalCollections)
 
-        // Start again -> listening with a fresh stream
-        viewModel.onEvent(TonicUiEvent.StartClicked)
+        // The app is still in the background: a permission state sync must not restart capture.
+        viewModel.onEvent(TonicUiEvent.PermissionStateChecked(granted = true))
         advanceUntilIdle()
-        assertTrue(viewModel.state.value.isListening)
-        assertEquals(1, source.activeCollectors)
-        assertEquals(firstCollections + 1, source.totalCollections)
+        assertFalse(viewModel.state.value.isListening)
+        assertEquals(0, source.activeCollectors)
+        assertEquals(1, source.totalCollections)
+    }
+
+    @Test
+    fun `background then foreground cancels and restarts capture repeatedly`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        startListening(viewModel, source)
         emitTone(source, frames = 2)
         assertNotNull(viewModel.state.value.note)
 
-        // Second stop releases capture again
-        viewModel.onEvent(TonicUiEvent.StopClicked)
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = false))
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.isListening)
+        assertEquals(0, source.activeCollectors)
+
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+        advanceUntilIdle()
+        val restarted = viewModel.state.value
+        assertTrue(restarted.isListening)
+        assertNull("Restart must clear the previous note", restarted.note)
+        assertNull(restarted.chord)
+        assertEquals(0f, restarted.inputLevel, 0f)
+        assertEquals(2, source.totalCollections)
+        assertEquals(1, source.activeCollectors)
+
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
+
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = false))
         advanceUntilIdle()
         assertFalse(viewModel.state.value.isListening)
         assertEquals(0, source.activeCollectors)
         assertNull(viewModel.state.value.note)
+
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.isListening)
+        assertEquals(3, source.totalCollections)
+        assertEquals(1, source.activeCollectors)
     }
 
     @Test
-    fun `StopClicked clears a previous failure and returns idle`() = runTest {
+    fun `background then foreground after an error restarts listening and clears the error`() = runTest {
         val source = ControllableAudioFrameSource().apply {
             failure = AudioCaptureException("capture failed")
         }
         val viewModel = newViewModel(source)
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
-        advanceUntilIdle()
-        assertNotNull(viewModel.state.value.error)
-
-        viewModel.onEvent(TonicUiEvent.StopClicked)
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
         advanceUntilIdle()
 
-        val state = viewModel.state.value
-        assertFalse(state.isListening)
-        assertNull(state.error)
-        assertNull(state.note)
-        assertNull(state.chord)
-        assertEquals(0f, state.inputLevel, 0f)
+        val failed = viewModel.state.value
+        assertEquals(UiText.Resource(R.string.tonic_error_audio_unavailable), failed.error)
+        assertFalse(failed.isListening)
         assertEquals(0, source.activeCollectors)
+
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = false))
+        advanceUntilIdle()
+        assertEquals(0, source.activeCollectors)
+        assertEquals(1, source.totalCollections)
+
+        source.failure = null
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
+        advanceUntilIdle()
+
+        val restarted = viewModel.state.value
+        assertTrue(restarted.isListening)
+        assertNull(restarted.error)
+        assertEquals(2, source.totalCollections)
+        assertEquals(1, source.activeCollectors)
+
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
     }
 
     // --- Reference A4 -------------------------------------------------------
@@ -524,8 +733,7 @@ class TonicViewModelTest {
         repeat(26) { viewModel.onEvent(TonicUiEvent.IncreaseReferenceClicked) }
         assertEquals(466, viewModel.state.value.referenceA4Hz)
 
-        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
-        advanceUntilIdle()
+        startListening(viewModel, source)
         assertEquals(1, source.totalCollections)
         assertEquals(1, source.activeCollectors)
 
@@ -577,6 +785,7 @@ class TonicViewModelTest {
         }
         val viewModel = newViewModel(source)
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
         advanceUntilIdle()
 
         val before = viewModel.state.value
@@ -599,7 +808,7 @@ class TonicViewModelTest {
     }
 
     @Test
-    fun `SettingsMenuClicked while listening stops capture clears state and emits OpenSettingsScreen`() = runTest {
+    fun `SettingsMenuClicked while listening keeps capture active and emits OpenSettingsScreen`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
         startListening(viewModel, source)
@@ -616,19 +825,22 @@ class TonicViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.state.value
-        assertFalse(state.isListening)
-        assertNull(state.note)
-        assertNull(state.chord)
-        assertEquals(0f, state.inputLevel, 0f)
-        assertNull(state.error)
         assertEquals(PermissionStatusUi.GRANTED, state.permission)
+        assertTrue("Opening settings must keep listening active", state.isListening)
+        assertNotNull("Detected note must be preserved while navigating", state.note)
+        assertTrue(state.inputLevel > 0f)
+        assertNull(state.error)
         assertEquals(440, state.referenceA4Hz)
-        assertEquals(0, source.activeCollectors)
+        assertEquals(1, source.activeCollectors)
         assertEquals(1, source.totalCollections)
+
+        // Frames continue to be processed while the settings destination is shown.
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
     }
 
     @Test
-    fun `repeated SettingsMenuClicked while navigation pending emits only one OpenSettingsScreen`() = runTest {
+    fun `repeated SettingsMenuClicked while navigation pending emits only one OpenSettingsScreen and keeps capture active`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
         startListening(viewModel, source)
@@ -646,11 +858,10 @@ class TonicViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.state.value
-        assertFalse(state.isListening)
-        assertNull(state.note)
-        assertNull(state.chord)
-        assertEquals(0f, state.inputLevel, 0f)
-        assertEquals(0, source.activeCollectors)
+        assertTrue(state.isListening)
+        assertNotNull(state.note)
+        assertNull(state.error)
+        assertEquals(1, source.activeCollectors)
         assertEquals(1, source.totalCollections)
     }
 
@@ -673,8 +884,9 @@ class TonicViewModelTest {
         }
         advanceUntilIdle()
 
-        assertFalse(viewModel.state.value.isListening)
-        assertEquals(0, source.activeCollectors)
+        assertTrue(viewModel.state.value.isListening)
+        assertEquals(1, source.activeCollectors)
+        assertEquals(1, source.totalCollections)
     }
 
     // --- Failures and retry -------------------------------------------------
@@ -685,8 +897,8 @@ class TonicViewModelTest {
             failure = SecurityException("missing RECORD_AUDIO")
         }
         val viewModel = newViewModel(source)
-
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
         advanceUntilIdle()
 
         val failed = viewModel.state.value
@@ -715,8 +927,8 @@ class TonicViewModelTest {
             failure = AudioCaptureException("capture failed")
         }
         val viewModel = newViewModel(source)
-
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
         advanceUntilIdle()
 
         val failed = viewModel.state.value
@@ -752,8 +964,8 @@ class TonicViewModelTest {
             failure = IllegalStateException("unexpected failure")
         }
         val viewModel = newViewModel(source)
-
         viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
         advanceUntilIdle()
 
         val failed = viewModel.state.value
@@ -773,6 +985,27 @@ class TonicViewModelTest {
         assertNull(retried.error)
         assertEquals(2, source.totalCollections)
         assertEquals(1, source.activeCollectors)
+    }
+
+    @Test
+    fun `failure while listening clears a previously detected note chord and input level`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        startListening(viewModel, source)
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
+        assertTrue(viewModel.state.value.inputLevel > 0f)
+
+        source.failActiveCapture(AudioCaptureException("recording failed"))
+        advanceUntilIdle()
+
+        val failed = viewModel.state.value
+        assertFalse(failed.isListening)
+        assertNull(failed.note)
+        assertNull(failed.chord)
+        assertEquals(0f, failed.inputLevel, 0f)
+        assertEquals(UiText.Resource(R.string.tonic_error_audio_unavailable), failed.error)
+        assertEquals(0, source.activeCollectors)
     }
 
     @Test
@@ -809,35 +1042,6 @@ class TonicViewModelTest {
     }
 
     @Test
-    fun `failure clears a previously detected note chord and input level`() = runTest {
-        val source = ControllableAudioFrameSource()
-        val viewModel = newViewModel(source)
-        startListening(viewModel, source)
-        emitTone(source, frames = 2)
-        assertNotNull(viewModel.state.value.note)
-        assertTrue(viewModel.state.value.inputLevel > 0f)
-
-        viewModel.effects.test {
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        // Stop and restart with a failing source so the failure is emitted while listening
-        viewModel.onEvent(TonicUiEvent.StopClicked)
-        advanceUntilIdle()
-        source.failure = AudioCaptureException("recording failed")
-        viewModel.onEvent(TonicUiEvent.StartClicked)
-        advanceUntilIdle()
-
-        val failed = viewModel.state.value
-        assertFalse(failed.isListening)
-        assertNull(failed.note)
-        assertNull(failed.chord)
-        assertEquals(0f, failed.inputLevel, 0f)
-        assertEquals(UiText.Resource(R.string.tonic_error_audio_unavailable), failed.error)
-    }
-
-    @Test
     fun `clearing the ViewModel cancels active capture`() = runTest {
         val source = ControllableAudioFrameSource()
         val viewModel = newViewModel(source)
@@ -865,7 +1069,7 @@ class TonicViewModelTest {
         val initial: TonicUiState = viewModel.state.value
 
         viewModel.effects.test {
-            viewModel.onEvent(TonicUiEvent.StartClicked)
+            viewModel.onEvent(TonicUiEvent.AppActiveChanged(isActive = true))
             assertEquals(TonicUiEffect.RequestMicrophonePermission, awaitItem())
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()

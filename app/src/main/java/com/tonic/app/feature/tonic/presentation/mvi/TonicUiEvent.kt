@@ -3,13 +3,12 @@ package com.tonic.app.feature.tonic.presentation.mvi
 /** User intents and system callbacks handled by the Tonic ViewModel. */
 sealed interface TonicUiEvent {
 
-    /** Primary Listen button tapped. */
-    data object StartClicked : TonicUiEvent
+    /** App moved to foreground (listening should be active) or background (capture stops). */
+    data class AppActiveChanged(
+        val isActive: Boolean,
+    ) : TonicUiEvent
 
-    /** Stop button tapped while listening. */
-    data object StopClicked : TonicUiEvent
-
-    /** Retry tapped on the error banner. */
+    /** Retry tapped on the error or permission banner. */
     data object RetryClicked : TonicUiEvent
 
     /** A4 reference increased by one hertz. */

@@ -46,11 +46,12 @@ class TonicViewModel(
     private var captureGeneration: Long = 0L
     private var lastError: TonicError? = null
     private var settingsNavigationPending: Boolean = false
+    private var isAppActive: Boolean = false
+    private var initialPermissionRequestSent: Boolean = false
 
     fun onEvent(event: TonicUiEvent) {
         when (event) {
-            TonicUiEvent.StartClicked -> onStartClicked()
-            TonicUiEvent.StopClicked -> stopListening()
+            is TonicUiEvent.AppActiveChanged -> onAppActiveChanged(event.isActive)
             TonicUiEvent.RetryClicked -> onRetryClicked()
             TonicUiEvent.IncreaseReferenceClicked -> onReferenceStep(TONIC_REFERENCE_STEP_HZ)
             TonicUiEvent.DecreaseReferenceClicked -> onReferenceStep(-TONIC_REFERENCE_STEP_HZ)
@@ -62,28 +63,37 @@ class TonicViewModel(
         }
     }
 
-    private fun onStartClicked() {
-        when (_state.value.permission) {
-            PermissionStatusUi.GRANTED -> startListening()
-            PermissionStatusUi.UNKNOWN,
-            PermissionStatusUi.DENIED_CAN_ASK_AGAIN,
-            -> _effects.trySend(TonicUiEffect.RequestMicrophonePermission)
-
-            PermissionStatusUi.DENIED_PERMANENTLY ->
-                _effects.trySend(TonicUiEffect.OpenAppSettings)
+    private fun onAppActiveChanged(active: Boolean) {
+        if (isAppActive == active) return
+        isAppActive = active
+        if (active) {
+            when (_state.value.permission) {
+                PermissionStatusUi.GRANTED -> {
+                    if (!_state.value.isListening) startListening()
+                }
+                PermissionStatusUi.UNKNOWN -> requestInitialPermissionIfNeeded()
+                PermissionStatusUi.DENIED_CAN_ASK_AGAIN,
+                PermissionStatusUi.DENIED_PERMANENTLY,
+                -> Unit
+            }
+        } else if (_state.value.isListening) {
+            stopListening()
         }
     }
 
     private fun onPermissionResult(result: TonicUiEvent.PermissionResult) {
         if (result.granted) {
             lastError = null
+            initialPermissionRequestSent = true
             _state.update {
                 it.copy(
                     permission = PermissionStatusUi.GRANTED,
                     error = null,
                 )
             }
-            startListening()
+            if (isAppActive && !_state.value.isListening) {
+                startListening()
+            }
         } else {
             val status = if (result.canAskAgain) {
                 PermissionStatusUi.DENIED_CAN_ASK_AGAIN
@@ -114,17 +124,41 @@ class TonicViewModel(
                     )
                 }
             }
+            if (isAppActive && !_state.value.isListening) {
+                startListening()
+            }
         } else if (current.permission == PermissionStatusUi.GRANTED) {
-            _state.update { it.copy(permission = PermissionStatusUi.UNKNOWN) }
+            if (_state.value.isListening) {
+                stopListening()
+            }
+            _state.update {
+                it.copy(
+                    permission = PermissionStatusUi.DENIED_CAN_ASK_AGAIN,
+                    note = null,
+                    chord = null,
+                    inputLevel = 0f,
+                )
+            }
+        } else if (
+            current.permission == PermissionStatusUi.UNKNOWN &&
+            isAppActive
+        ) {
+            requestInitialPermissionIfNeeded()
+        }
+    }
+
+    private fun requestInitialPermissionIfNeeded() {
+        if (initialPermissionRequestSent) return
+        initialPermissionRequestSent = true
+        val sent = _effects.trySend(TonicUiEffect.RequestMicrophonePermission).isSuccess
+        if (!sent) {
+            initialPermissionRequestSent = false
         }
     }
 
     private fun onSettingsMenuClicked() {
         if (settingsNavigationPending) return
         settingsNavigationPending = true
-        if (_state.value.isListening) {
-            stopListening()
-        }
         val sent = _effects.trySend(TonicUiEffect.OpenSettingsScreen).isSuccess
         if (!sent) {
             settingsNavigationPending = false

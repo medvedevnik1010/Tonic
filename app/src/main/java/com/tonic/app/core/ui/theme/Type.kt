@@ -2,9 +2,16 @@ package com.tonic.app.core.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.tonic.app.R
+
+/** Handwritten wordmark face for the lowercase Tonic brand title. */
+internal val TonicWordmarkFontFamily = FontFamily(
+    Font(R.font.caveat_semibold, FontWeight.SemiBold),
+)
 
 /**
  * Tonic type scale. Display sizes carry the hero note; text styles keep comfortable line heights

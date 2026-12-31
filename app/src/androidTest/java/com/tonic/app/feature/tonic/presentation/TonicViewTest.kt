@@ -2,7 +2,9 @@ package com.tonic.app.feature.tonic.presentation
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -86,35 +88,41 @@ class TonicViewTest {
     // --- Idle ---------------------------------------------------------------
 
     @Test
-    fun `idle_state_renders_Listen_button_idle_hint_and_permission_hint`() {
+    fun `idle_state_renders_wordmark_idle_hint_chord_card_and_only_settings_action`() {
         val events = setTonicContent(TonicUiState(permission = PermissionStatusUi.UNKNOWN))
 
-        compose.onNodeWithText(string(R.string.app_name)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.tonic_subtitle)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_wordmark)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_status_idle)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_idle_hint)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.tonic_permission_required_hint))
-            .performScrollTo()
+        compose.onNodeWithText(string(R.string.tonic_chord_title)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_chord_none)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
             .assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.tonic_chord_none)).assertExists()
 
-        val listen = compose.onNodeWithText(string(R.string.tonic_listen_action))
-        listen.performScrollTo().assertIsDisplayed().performClick()
-        assertEvents(events, listOf(TonicUiEvent.StartClicked))
+        // No Listen/Stop button: the settings gear is the only clickable control in the normal state.
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
+            .performClick()
+        assertEvents(events, listOf(TonicUiEvent.SettingsMenuClicked))
     }
 
     @Test
-    fun `idle_state_with_granted_permission_hides_permission_hint`() {
-        setTonicContent(TonicUiState(permission = PermissionStatusUi.GRANTED))
+    fun `idle_state_with_granted_permission_shows_no_permission_banner_or_retry_action`() {
+        val events = setTonicContent(TonicUiState(permission = PermissionStatusUi.GRANTED))
 
         compose.onNodeWithText(string(R.string.tonic_idle_hint)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.tonic_permission_required_hint)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.tonic_permission_denied_title)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.tonic_retry_action)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.tonic_open_settings_action)).assertDoesNotExist()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+        assertEvents(events, emptyList())
     }
 
     // --- Listening / waiting ------------------------------------------------
 
     @Test
-    fun `waiting_state_shows_listener_hint_no_chord_and_Stop_forwards_StopClicked`() {
+    fun `waiting_state_shows_listener_hint_no_chord_gauge_input_level_and_only_settings_action`() {
         val events = setTonicContent(
             TonicUiState(
                 isListening = true,
@@ -123,24 +131,28 @@ class TonicViewTest {
             ),
         )
 
+        compose.onNodeWithText(string(R.string.tonic_wordmark)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_status_waiting)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_waiting_hint)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.tonic_chord_none)).assertExists()
+        compose.onNodeWithText(string(R.string.tonic_chord_title)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_chord_none)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.tonic_gauge_description_empty))
-            .assertExists()
+            .assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.tonic_input_level_description, 8))
-            .assertExists()
+            .assertIsDisplayed()
 
-        val stop = compose.onNodeWithText(string(R.string.tonic_stop_action))
-        stop.performScrollTo().assertIsDisplayed().performClick()
-        assertEvents(events, listOf(TonicUiEvent.StopClicked))
+        // No Stop button in the waiting state.
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
+            .assertIsDisplayed()
+        assertEvents(events, emptyList())
     }
 
     // --- Detecting ----------------------------------------------------------
 
     @Test
-    fun `detecting_state_renders_note_frequency_cents_gauge_and_chord_details`() {
-        setTonicContent(
+    fun `detecting_state_renders_note_frequency_cents_gauge_and_chord_details_without_scrolling`() {
+        val events = setTonicContent(
             TonicUiState(
                 isListening = true,
                 permission = PermissionStatusUi.GRANTED,
@@ -160,9 +172,11 @@ class TonicViewTest {
         compose.onNodeWithText(string(R.string.tonic_cents_format, "0")).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_status_in_tune)).assertIsDisplayed()
 
-        compose.onNodeWithText("Am").assertExists()
-        compose.onNodeWithText(string(R.string.tonic_chord_quality_minor)).assertExists()
-        compose.onNodeWithText(string(R.string.tonic_confidence_format, 84)).assertExists()
+        // Normal detecting state fits on screen without scrolling on the reference device.
+        compose.onNodeWithText(string(R.string.tonic_chord_title)).assertIsDisplayed()
+        compose.onNodeWithText("Am").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_chord_quality_minor)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_confidence_format, 84)).assertIsDisplayed()
 
         compose.onNodeWithContentDescription(
             string(
@@ -170,14 +184,14 @@ class TonicViewTest {
                 "0",
                 string(R.string.tonic_status_in_tune),
             ),
-        ).assertExists()
+        ).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.tonic_input_level_description, 42))
-            .assertExists()
-        compose.onNodeWithText(string(R.string.tonic_input_level_label)).assertExists()
-
-        compose.onNodeWithText(string(R.string.tonic_stop_action))
-            .performScrollTo()
             .assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_input_level_label)).assertIsDisplayed()
+
+        // No Stop button in the detecting state; only the settings gear is clickable.
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+        assertEvents(events, emptyList())
     }
 
     @Test
@@ -201,15 +215,15 @@ class TonicViewTest {
         compose.onNodeWithText(string(R.string.tonic_frequency_format, "185.0")).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_cents_format, "-14")).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_status_out_of_tune)).assertIsDisplayed()
-        compose.onNodeWithText("F#m").assertExists()
-        compose.onNodeWithText(string(R.string.tonic_confidence_format, 72)).assertExists()
+        compose.onNodeWithText("F#m").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_confidence_format, 72)).assertIsDisplayed()
         compose.onNodeWithContentDescription(
             string(
                 R.string.tonic_gauge_description,
                 "-14",
                 string(R.string.tonic_status_out_of_tune),
             ),
-        ).assertExists()
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -228,9 +242,9 @@ class TonicViewTest {
             ),
         )
 
-        compose.onNodeWithText("C").assertExists()
-        compose.onNodeWithText(string(R.string.tonic_chord_quality_major)).assertExists()
-        compose.onNodeWithText(string(R.string.tonic_confidence_format, 91)).assertExists()
+        compose.onNodeWithText("C").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_chord_quality_major)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_confidence_format, 91)).assertIsDisplayed()
     }
 
     // --- Error and permission states ----------------------------------------
@@ -252,6 +266,9 @@ class TonicViewTest {
             .assertIsDisplayed()
             .performClick()
         assertEvents(events, listOf(TonicUiEvent.RetryClicked))
+        // Only Retry and the settings gear are interactive in the error state.
+        compose.onAllNodes(hasClickAction()).assertCountEquals(2)
+        compose.onNodeWithText(string(R.string.tonic_chord_title)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -272,13 +289,15 @@ class TonicViewTest {
             .assertIsDisplayed()
             .performClick()
         assertEvents(events, listOf(TonicUiEvent.OpenSettingsClicked))
-        // Screen stays usable: the primary Listen button is still present.
-        compose.onNodeWithText(string(R.string.tonic_listen_action)).performScrollTo().assertIsDisplayed()
+        // Screen stays usable: header actions and chord content remain present.
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
+            .assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_chord_title)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `denied_permission_with_can_ask_again_shows_explanation_without_settings_action`() {
-        setTonicContent(
+    fun `denied_permission_with_can_ask_again_shows_explanation_and_Retry_forwards_RetryClicked`() {
+        val events = setTonicContent(
             TonicUiState(
                 isListening = false,
                 permission = PermissionStatusUi.DENIED_CAN_ASK_AGAIN,
@@ -288,13 +307,23 @@ class TonicViewTest {
         compose.onNodeWithText(string(R.string.tonic_permission_denied_title)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_permission_denied_message)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_open_settings_action)).assertDoesNotExist()
-        compose.onNodeWithText(string(R.string.tonic_listen_action)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_retry_action))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEvents(events, listOf(TonicUiEvent.RetryClicked))
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
+            .assertIsDisplayed()
     }
 
-    // --- Settings entry point -----------------------------------------------
+    // --- Header and settings entry point ------------------------------------
 
     @Test
-    fun `main_screen_hides_A4_stepper_and_settings_icon_forwards_SettingsMenuClicked`() {
+    fun `main_screen_header_shows_lowercase_wordmark_subtitle_hides_A4_stepper_and_settings_icon_forwards_SettingsMenuClicked`() {
+        val wordmark = string(R.string.tonic_wordmark)
+        assertEquals("tonic", wordmark)
+        assertEquals("tonic", wordmark.lowercase())
+
         val events = setTonicContent(
             TonicUiState(
                 isListening = false,
@@ -303,6 +332,7 @@ class TonicViewTest {
             ),
         )
 
+        compose.onNodeWithText(wordmark).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_reference_title)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.tonic_reference_value_format, 442))
             .assertDoesNotExist()
@@ -350,11 +380,11 @@ class TonicViewTest {
             darkTheme = true,
         )
 
+        compose.onNodeWithText(string(R.string.tonic_wordmark)).assertIsDisplayed()
         compose.onNodeWithText("A").assertIsDisplayed()
         compose.onNodeWithText(string(R.string.tonic_status_in_tune)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.tonic_stop_action))
-            .performScrollTo()
-            .assertIsDisplayed()
+        compose.onNodeWithText("C").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.tonic_chord_quality_major)).assertIsDisplayed()
     }
 
     @Test
@@ -370,8 +400,11 @@ class TonicViewTest {
             fontScale = 1.3f,
         )
 
-        compose.onNodeWithText("F#").assertExists()
-        compose.onNodeWithText(string(R.string.tonic_stop_action))
+        compose.onNodeWithText(string(R.string.tonic_wordmark)).assertIsDisplayed()
+        compose.onNodeWithText("F#").assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
+            .assertIsDisplayed()
+        compose.onNodeWithText("F#m")
             .performScrollTo()
             .assertIsDisplayed()
     }

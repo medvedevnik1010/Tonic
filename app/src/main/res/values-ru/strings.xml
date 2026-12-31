@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tonic</string>
-
-    <!-- Header -->
-    <string name="tonic_subtitle">Тюнер и распознавание аккордов</string>
+    <string name="tonic_wordmark">tonic</string>
 
     <!-- Status chip -->
     <string name="tonic_status_idle">Готово</string>
@@ -12,15 +10,13 @@
     <string name="tonic_status_out_of_tune">Отклонение</string>
 
     <!-- Primary actions -->
-    <string name="tonic_listen_action">Слушать</string>
-    <string name="tonic_stop_action">Остановить</string>
     <string name="tonic_retry_action">Повторить</string>
     <string name="tonic_open_settings_action">Открыть настройки</string>
 
     <!-- Hero note panel -->
     <string name="tonic_note_placeholder">—</string>
     <string name="tonic_waiting_hint">Сыграйте ноту…</string>
-    <string name="tonic_idle_hint">Нажмите «Слушать», чтобы начать настройку</string>
+    <string name="tonic_idle_hint">Настройка приостановлена</string>
     <string name="tonic_frequency_format">%1$s Hz</string>
     <string name="tonic_cents_format">%1$s ct</string>
 
@@ -66,9 +62,8 @@
     <string name="tonic_error_unknown">Во время прослушивания произошла ошибка. Попробуйте ещё раз.</string>
 
     <!-- Permission banners -->
-    <string name="tonic_permission_required_hint">Для прослушивания потребуется доступ к микрофону.</string>
     <string name="tonic_permission_denied_title">Доступ к микрофону запрещён</string>
-    <string name="tonic_permission_denied_message">Разрешите доступ к микрофону, чтобы настроить инструмент. Нажмите «Слушать», чтобы попробовать снова.</string>
+    <string name="tonic_permission_denied_message">Разрешите доступ к микрофону, чтобы настроить инструмент, и повторите попытку.</string>
     <string name="tonic_permission_permanently_denied_title">Доступ к микрофону заблокирован</string>
     <string name="tonic_permission_permanently_denied_message">Доступ к микрофону отключён в настройках системы. Включите его там, чтобы начать настройку.</string>
 </resources>
