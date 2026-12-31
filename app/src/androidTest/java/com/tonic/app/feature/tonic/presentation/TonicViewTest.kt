@@ -3,8 +3,6 @@ package com.tonic.app.feature.tonic.presentation
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -293,79 +291,48 @@ class TonicViewTest {
         compose.onNodeWithText(string(R.string.tonic_listen_action)).performScrollTo().assertIsDisplayed()
     }
 
-    // --- A4 reference stepper -----------------------------------------------
+    // --- Settings entry point -----------------------------------------------
 
     @Test
-    fun `A4_stepper_shows_reference_value_and_forwards_increase_and_decrease_events`() {
+    fun `main_screen_hides_A4_stepper_and_settings_icon_forwards_SettingsMenuClicked`() {
         val events = setTonicContent(
             TonicUiState(
                 isListening = false,
                 permission = PermissionStatusUi.GRANTED,
-                referenceA4Hz = 440,
+                referenceA4Hz = 442,
             ),
         )
 
-        compose.onNodeWithText(string(R.string.tonic_reference_title)).assertExists()
-        compose.onNodeWithText(string(R.string.tonic_reference_value_format, 440)).assertExists()
-
+        compose.onNodeWithText(string(R.string.tonic_reference_title)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.tonic_reference_value_format, 442))
+            .assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.tonic_reference_range)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.tonic_reference_increase_description))
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
+            .assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.tonic_reference_decrease_description))
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
+            .assertDoesNotExist()
 
-        assertEvents(
-            events,
-            listOf(
-                TonicUiEvent.IncreaseReferenceClicked,
-                TonicUiEvent.DecreaseReferenceClicked,
-            ),
-        )
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
+            .assertIsDisplayed()
+            .performClick()
+        assertEvents(events, listOf(TonicUiEvent.SettingsMenuClicked))
     }
 
     @Test
-    fun `A4_stepper_disables_decrease_at_415_and_increase_remains_enabled`() {
+    fun `main_screen_settings_icon_is_available_while_listening`() {
         val events = setTonicContent(
             TonicUiState(
-                isListening = false,
+                isListening = true,
                 permission = PermissionStatusUi.GRANTED,
-                referenceA4Hz = 415,
+                note = inTuneNote(),
+                inputLevel = 0.4f,
             ),
         )
 
-        compose.onNodeWithText(string(R.string.tonic_reference_value_format, 415)).assertExists()
-        compose.onNodeWithContentDescription(string(R.string.tonic_reference_decrease_description))
-            .performScrollTo()
-            .assertIsNotEnabled()
-        compose.onNodeWithContentDescription(string(R.string.tonic_reference_increase_description))
-            .performScrollTo()
-            .assertIsEnabled()
+        compose.onNodeWithContentDescription(string(R.string.tonic_settings_open_description))
+            .assertIsDisplayed()
             .performClick()
-        assertEvents(events, listOf(TonicUiEvent.IncreaseReferenceClicked))
-    }
-
-    @Test
-    fun `A4_stepper_disables_increase_at_466_and_decrease_remains_enabled`() {
-        val events = setTonicContent(
-            TonicUiState(
-                isListening = false,
-                permission = PermissionStatusUi.GRANTED,
-                referenceA4Hz = 466,
-            ),
-        )
-
-        compose.onNodeWithText(string(R.string.tonic_reference_value_format, 466)).assertExists()
-        compose.onNodeWithContentDescription(string(R.string.tonic_reference_increase_description))
-            .performScrollTo()
-            .assertIsNotEnabled()
-        compose.onNodeWithContentDescription(string(R.string.tonic_reference_decrease_description))
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
-        assertEvents(events, listOf(TonicUiEvent.DecreaseReferenceClicked))
+        assertEvents(events, listOf(TonicUiEvent.SettingsMenuClicked))
     }
 
     // --- Theme and font scale -----------------------------------------------

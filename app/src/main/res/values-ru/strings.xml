@@ -52,6 +52,13 @@
     <string name="tonic_reference_decrease_description">Уменьшить эталонную частоту</string>
     <string name="tonic_reference_increase_description">Увеличить эталонную частоту</string>
 
+    <!-- Settings screen -->
+    <string name="tonic_settings_title">Настройки</string>
+    <string name="tonic_settings_subtitle">Параметры настройки</string>
+    <string name="tonic_settings_back_description">Назад</string>
+    <string name="tonic_settings_open_description">Открыть настройки</string>
+    <string name="tonic_settings_reference_description">Эталонная частота для расчёта ноты и отклонения строя.</string>
+
     <!-- Error banner -->
     <string name="tonic_error_title">Ошибка прослушивания</string>
     <string name="tonic_error_permission_denied">Для прослушивания нужен доступ к микрофону. Разрешите доступ и повторите попытку.</string>

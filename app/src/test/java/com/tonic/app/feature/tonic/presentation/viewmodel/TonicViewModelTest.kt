@@ -538,6 +538,145 @@ class TonicViewModelTest {
         assertEquals(1, source.activeCollectors)
     }
 
+    // --- Settings navigation ------------------------------------------------
+
+    @Test
+    fun `SettingsMenuClicked while idle emits OpenSettingsScreen and preserves state`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        repeat(3) { viewModel.onEvent(TonicUiEvent.IncreaseReferenceClicked) }
+        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = false, canAskAgain = true))
+        advanceUntilIdle()
+
+        val before = viewModel.state.value
+        assertEquals(443, before.referenceA4Hz)
+        assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, before.permission)
+        assertFalse(before.isListening)
+        assertNull(before.error)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            assertEquals(TonicUiEffect.OpenSettingsScreen, awaitItem())
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        assertEquals(before, viewModel.state.value)
+        assertFalse(viewModel.state.value.isListening)
+        assertEquals(443, viewModel.state.value.referenceA4Hz)
+        assertEquals(PermissionStatusUi.DENIED_CAN_ASK_AGAIN, viewModel.state.value.permission)
+        assertEquals(0, source.totalCollections)
+        assertEquals(0, source.activeCollectors)
+    }
+
+    @Test
+    fun `SettingsMenuClicked while idle preserves an existing error`() = runTest {
+        val source = ControllableAudioFrameSource().apply {
+            failure = SecurityException("recording permission missing")
+        }
+        val viewModel = newViewModel(source)
+        viewModel.onEvent(TonicUiEvent.PermissionResult(granted = true, canAskAgain = true))
+        advanceUntilIdle()
+
+        val before = viewModel.state.value
+        assertFalse(before.isListening)
+        assertEquals(UiText.Resource(R.string.tonic_error_permission_denied), before.error)
+        assertEquals(0, source.activeCollectors)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            assertEquals(TonicUiEffect.OpenSettingsScreen, awaitItem())
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        assertEquals(before, viewModel.state.value)
+        assertFalse(viewModel.state.value.isListening)
+        assertEquals(UiText.Resource(R.string.tonic_error_permission_denied), viewModel.state.value.error)
+        assertEquals(0, source.activeCollectors)
+    }
+
+    @Test
+    fun `SettingsMenuClicked while listening stops capture clears state and emits OpenSettingsScreen`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        startListening(viewModel, source)
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
+        assertTrue(viewModel.state.value.inputLevel > 0f)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            assertEquals(TonicUiEffect.OpenSettingsScreen, awaitItem())
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertFalse(state.isListening)
+        assertNull(state.note)
+        assertNull(state.chord)
+        assertEquals(0f, state.inputLevel, 0f)
+        assertNull(state.error)
+        assertEquals(PermissionStatusUi.GRANTED, state.permission)
+        assertEquals(440, state.referenceA4Hz)
+        assertEquals(0, source.activeCollectors)
+        assertEquals(1, source.totalCollections)
+    }
+
+    @Test
+    fun `repeated SettingsMenuClicked while navigation pending emits only one OpenSettingsScreen`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        startListening(viewModel, source)
+        emitTone(source, frames = 2)
+        assertNotNull(viewModel.state.value.note)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            assertEquals(TonicUiEffect.OpenSettingsScreen, awaitItem())
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertFalse(state.isListening)
+        assertNull(state.note)
+        assertNull(state.chord)
+        assertEquals(0f, state.inputLevel, 0f)
+        assertEquals(0, source.activeCollectors)
+        assertEquals(1, source.totalCollections)
+    }
+
+    @Test
+    fun `SettingsScreenClosed clears pending guard so SettingsMenuClicked emits OpenSettingsScreen again`() = runTest {
+        val source = ControllableAudioFrameSource()
+        val viewModel = newViewModel(source)
+        startListening(viewModel, source)
+
+        viewModel.effects.test {
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            assertEquals(TonicUiEffect.OpenSettingsScreen, awaitItem())
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            expectNoEvents()
+            viewModel.onEvent(TonicUiEvent.SettingsScreenClosed)
+            viewModel.onEvent(TonicUiEvent.SettingsMenuClicked)
+            assertEquals(TonicUiEffect.OpenSettingsScreen, awaitItem())
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isListening)
+        assertEquals(0, source.activeCollectors)
+    }
+
     // --- Failures and retry -------------------------------------------------
 
     @Test

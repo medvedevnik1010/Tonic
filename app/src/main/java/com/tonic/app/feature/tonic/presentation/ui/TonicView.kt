@@ -3,6 +3,7 @@ package com.tonic.app.feature.tonic.presentation.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,11 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +50,6 @@ import com.tonic.app.feature.tonic.presentation.mvi.TonicUiState
 import com.tonic.app.feature.tonic.presentation.model.PermissionStatusUi
 import com.tonic.app.feature.tonic.presentation.ui.component.ChordCard
 import com.tonic.app.feature.tonic.presentation.ui.component.NoteHeroPanel
-import com.tonic.app.feature.tonic.presentation.ui.component.ReferenceStepperCard
 import com.tonic.app.feature.tonic.presentation.ui.component.TonicNoticeCard
 
 /**
@@ -69,7 +71,10 @@ fun TonicView(
             .padding(horizontal = Spacing.lg, vertical = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
-        TonicHeader(modifier = Modifier.fillMaxWidth())
+        TonicHeader(
+            onSettingsClick = { onEvent(TonicUiEvent.SettingsMenuClicked) },
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         when {
             error != null -> TonicNoticeCard(
@@ -104,14 +109,6 @@ fun TonicView(
 
         NoteHeroPanel(state = state, modifier = Modifier.fillMaxWidth())
         ChordCard(chord = state.chord, modifier = Modifier.fillMaxWidth())
-        ReferenceStepperCard(
-            referenceA4Hz = state.referenceA4Hz,
-            canDecrease = state.canDecreaseReference,
-            canIncrease = state.canIncreaseReference,
-            onDecrease = { onEvent(TonicUiEvent.DecreaseReferenceClicked) },
-            onIncrease = { onEvent(TonicUiEvent.IncreaseReferenceClicked) },
-            modifier = Modifier.fillMaxWidth(),
-        )
         PrimaryActionArea(
             state = state,
             onEvent = onEvent,
@@ -122,18 +119,32 @@ fun TonicView(
 }
 
 @Composable
-private fun TonicHeader(modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = stringResource(R.string.tonic_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun TonicHeader(
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = stringResource(R.string.tonic_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onSettingsClick) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = stringResource(R.string.tonic_settings_open_description),
+            )
+        }
     }
 }
 

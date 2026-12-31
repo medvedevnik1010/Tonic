@@ -11,9 +11,10 @@
   - Научная нотация с диезами (`C`, `C#`, `D`, … `B`), октава (C4 — средняя до).
   - Частота в герцах, отклонение в центах (−50…+50), полукруглая шкала настройки с иглой и зоной «в строю» (±5 центов), индикатор уровня входного сигнала.
   - Сглаживание: показывается только устойчивая нота; при тишине/шуме устаревшая нота очищается не позже чем через 1 секунду.
-- **Эталон A4**
+- **Экран настроек**
+  - Настройка эталона A4 вынесена с главного экрана в отдельный экран настроек (иконка шестерёнки в заголовке главного экрана).
   - По умолчанию 440 Гц; меняется шагом 1 Гц в диапазоне **415…466 Гц** (оркестровый строй 442/443 Гц, барочный 415 Гц и т. п.).
-  - При изменении эталона центы и нота пересчитываются, активный поток анализа перезапускается.
+  - При изменении эталона центы и нота пересчитываются; при открытии настроек активное прослушивание останавливается и освобождает микрофон.
 - **Аккорды**
   - 24 мажорных и минорных трезвучия от C до B.
   - Символ аккорда, качество (мажор/минор), уверенность распознавания; отдельное состояние «Аккорд не определён».
@@ -32,13 +33,13 @@
 
 1. Нажмите **Слушать / Listen** — приложение запросит доступ к микрофону.
 2. Сыграйте ноту или аккорд: на экране появятся нота с октавой, частота, отклонение в центах, стрелка шкалы и (при аккорде) карточка аккорда.
-3. При необходимости выставьте эталон **Эталон A4** кнопками −/+ под свой ансамбль.
+3. При необходимости откройте **Настройки** (иконка шестерёнки в правом верхнем углу) и выставьте эталон **Эталон A4** кнопками −/+ под свой ансамбль, затем вернитесь назад.
 4. Нажмите **Остановить / Stop**, чтобы освободить микрофон.
 
 ## Технологический стек
 
 - **Язык:** Kotlin (Kotlin Compose compiler plugin 2.5.0), Java 17 target
-- **UI:** Jetpack Compose, Material 3, Navigation Compose (type-safe destination `NavigationConfig.Tonic`)
+- **UI:** Jetpack Compose, Material 3, Navigation Compose (type-safe destinations `NavigationConfig.Tonic` и `NavigationConfig.Settings`)
 - **Архитектура:** MVI, Coroutines/Flow, Koin 4.2.2
 - **Сборка:** Gradle 9.6.0, AGP 9.5.3, Compose BOM 2026.12.00
 - **SDK:** `minSdk = 26`, `targetSdk = 36`, `compileSdk = 37` + `compileSdkMinor = 2`
@@ -71,16 +72,16 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew --stop
 ### Тесты
 
 ```bash
-# JVM-тесты (домен, ViewModel, маппер): 64 теста
+# JVM-тесты (домен, ViewModel, маппер): 69 тестов
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew :app:testDebugUnitTest --console=plain
 
-# Инструментальные тесты (Compose UI, Koin, MainActivity smoke): 16 тестов
+# Инструментальные тесты (Compose UI, Koin, MainActivity smoke): 23 теста
 # Нужен запущенный эмулятор/устройство; при нескольких устройствах задайте ANDROID_SERIAL
 ANDROID_SERIAL=emulator-5554 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
   ./gradlew :app:connectedDebugAndroidTest --console=plain
 ```
 
-Покрытие тестами: точность определения нот E2…C6 и центов, смена эталона A4, тишина/шум/транзиенты, все 24 трезвучия и отсутствие ложного аккорда на одиночной ноте с гармониками, маппинг ошибок и отмена, permission-сценарии и start/stop в ViewModel, состояния экрана и forwarding событий в Compose, запуск Koin и навигации.
+Покрытие тестами: точность определения нот E2…C6 и центов, смена эталона A4, тишина/шум/транзиенты, все 24 трезвучия и отсутствие ложного аккорда на одиночной ноте с гармониками, маппинг ошибок и отмена, permission-сценарии и start/stop в ViewModel, состояния экрана и forwarding событий в Compose, навигация в настройки эталона A4 и обратно, запуск Koin и навигации.
 
 ## Структура проекта
 
@@ -94,7 +95,7 @@ app/src/main/java/com/tonic/app/
 │   └── ui/
 │       ├── UiText.kt              # Resource/Dynamic текст
 │       └── theme/                 # AppTheme, Color, Type, Spacing
-├── navigation/                    # NavigationConfig (type-safe), AppNavGraph
+├── navigation/                    # NavigationConfig (Tonic, Settings), AppNavGraph с общим TonicViewModel
 └── feature/tonic/
     ├── di/TonicModule.kt          # Koin-модуль фичи
     ├── domain/
@@ -106,7 +107,7 @@ app/src/main/java/com/tonic/app/
         ├── model/                 # NoteUi, ChordUi, ChordQualityUi, PermissionStatusUi
         ├── mapper/TonicUiMapper.kt
         ├── viewmodel/TonicViewModel.kt
-        └── ui/                    # TonicScreen, TonicView, component/*, TonicPreviewSamples
+        └── ui/                    # TonicScreen, TonicView, SettingsScreen, SettingsView, component/*, TonicPreviewSamples
 ```
 
 Строковые ресурсы: `app/src/main/res/values/strings.xml` (English) и `values-ru/strings.xml` (Русский).
@@ -125,7 +126,7 @@ app/src/main/java/com/tonic/app/
   - нотная математика — равномерная темперация относительно выбранного эталона A4, научные октавы, центы −50…+50;
   - аккорды — FFT с окном Ханна, спектральные пики, подавление гармоник (2×…16×) и сопоставление с шаблонами 24 мажорных/минорных трезвучий; аккорд считается устойчивым после 2 кадров и сбрасывается, когда кандидат пропадает;
   - все выходные значения санитизируются: NaN/Infinity не попадают в UI.
-- **Presentation:** `TonicViewModel` зависит только от UseCase, владеет `StateFlow<TonicUiState>` и одноразовыми эффектами через `Channel<TonicUiEffect>` (`RequestMicrophonePermission`, `OpenAppSettings`). Permission-состояние хранится во ViewModel; `TonicScreen` владеет системным launcher'ом, интентом настроек и синхронизацией разрешения при `ON_RESUME`, собирает состояние через `collectAsStateWithLifecycle()`. `TonicView` — stateless.
+- **Presentation:** `TonicViewModel` зависит только от UseCase, владеет `StateFlow<TonicUiState>` и одноразовыми эффектами через `Channel<TonicUiEffect>` (`RequestMicrophonePermission`, `OpenAppSettings`, `OpenSettingsScreen`). Permission-состояние хранится во ViewModel; `TonicScreen` владеет системным launcher'ом, интентом настроек и синхронизацией разрешения при `ON_RESUME`, собирает состояние через `collectAsStateWithLifecycle()`. `TonicView` и `SettingsView` — stateless. `AppNavGraph` создаёт один activity-scoped `TonicViewModel` и передаёт его в `TonicScreen` и `SettingsScreen`, поэтому выбранный эталон A4 общий для обоих экранов; шестерёнка в заголовке главного экрана отправляет `SettingsMenuClicked` → `OpenSettingsScreen`.
 - **DI:** `tonicModule`: `AudioFrameSource → AndroidAudioFrameSource`, `ObserveTonicAnalysisUseCase`, `TonicViewModel`; диспетчеры — через именованные qualifier'ы из `core/di/DispatcherModule.kt`.
 
 ## Ограничения и известные заметки
@@ -133,10 +134,13 @@ app/src/main/java/com/tonic/app/
 - Распознавание аккордов рассчитано на мажорные и минорные трезвучия в тесном расположении; широкие обращения, септаккорды, sus/dim/aug и прочие качества не поддерживаются.
 - Полифоническая транскрипция (разложение аккорда по нотам) не выполняется.
 - Порог удержания стабильной ноты — 2 кадра (~340 мс), поэтому одиночный короткий щелчок не отображается как нота.
-- Не входит в scope: запись/воспроизведение аудио, история и сохранение настроек, сеть/облако, MIDI, метроном, пресеты инструментов, альтернативные строи, ландшафтные/планшетные раскладки, локали кроме английской и русской.
+- Не входит в scope: запись/воспроизведение аудио, история и сохранение настроек на устройство, сеть/облако, MIDI, метроном, пресеты инструментов, альтернативные строи, ландшафтные/планшетные раскладки, локали кроме английской и русской.
 - Из код-ревью (неблокирующие MINOR, зафиксированы в `.agent-state/Tonic/review-ledger.md` как deferred):
   - `CR-1`: на широких экранах верхние риски Canvas-шкалы могут обрезаться (радиус не учитывает их выступ).
   - `CR-2`: при уходе экрана в фон (`ON_STOP`) захват не останавливается, пока живёт ViewModel (на API 28+ фон ограничивает система, на API 26–27 — нет).
   - `CR-3`: в тестах нет отдельного сценария «трезвучие → тишина → очистка аккорда» (текущая проверка использует одиночные синусы).
+  - `CR-5`: smoke-тест навигации открывает/повторно открывает настройки на значении по умолчанию 440 Гц, но не проверяет сохранение изменённого эталона (например, 441/442 Гц) между экранами.
+  - `CR-6`: `TonicView.kt` занимает 302 строки — чуть выше сигнального порога 300 строк для Composable-файла (на поведение не влияет).
+  - `CR-7`: при быстром нажатии шестерёнки на главном экране сразу после возврата из настроек (пока не завершилась анимация pop) нажатие может быть проигнорировано из-за флага защиты от повторной навигации.
 
 Документация процесса разработки и ревью: `.agent-state/Tonic/` (`contract.md`, `project-facts.md`, `signatures.md`, `class-registry.presentation.md`, `test-report.md`, `review-ledger.md`, `review-report.md`, `code-review-report.md`).

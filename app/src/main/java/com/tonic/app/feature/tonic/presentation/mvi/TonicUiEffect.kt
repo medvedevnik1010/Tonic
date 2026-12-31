@@ -8,4 +8,7 @@ sealed interface TonicUiEffect {
 
     /** Open this app's system settings page so the user can enable microphone access. */
     data object OpenAppSettings : TonicUiEffect
+
+    /** Navigate to the in-app settings screen. */
+    data object OpenSettingsScreen : TonicUiEffect
 }

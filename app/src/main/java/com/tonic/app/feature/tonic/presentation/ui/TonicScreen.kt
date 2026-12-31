@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -34,6 +35,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun TonicScreen(
     viewModel: TonicViewModel = koinViewModel(),
+    onOpenSettings: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -73,6 +75,8 @@ fun TonicScreen(
         }
     }
 
+    val currentOnOpenSettings by rememberUpdatedState(onOpenSettings)
+
     LaunchedEffect(viewModel, context) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -91,6 +95,8 @@ fun TonicScreen(
                         // The device has no app-details settings screen to open.
                     }
                 }
+
+                TonicUiEffect.OpenSettingsScreen -> currentOnOpenSettings()
             }
         }
     }

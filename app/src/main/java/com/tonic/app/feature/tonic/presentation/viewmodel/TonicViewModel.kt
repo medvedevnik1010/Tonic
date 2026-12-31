@@ -45,6 +45,7 @@ class TonicViewModel(
     private var captureJob: Job? = null
     private var captureGeneration: Long = 0L
     private var lastError: TonicError? = null
+    private var settingsNavigationPending: Boolean = false
 
     fun onEvent(event: TonicUiEvent) {
         when (event) {
@@ -54,6 +55,8 @@ class TonicViewModel(
             TonicUiEvent.IncreaseReferenceClicked -> onReferenceStep(TONIC_REFERENCE_STEP_HZ)
             TonicUiEvent.DecreaseReferenceClicked -> onReferenceStep(-TONIC_REFERENCE_STEP_HZ)
             TonicUiEvent.OpenSettingsClicked -> _effects.trySend(TonicUiEffect.OpenAppSettings)
+            TonicUiEvent.SettingsMenuClicked -> onSettingsMenuClicked()
+            TonicUiEvent.SettingsScreenClosed -> settingsNavigationPending = false
             is TonicUiEvent.PermissionResult -> onPermissionResult(event)
             is TonicUiEvent.PermissionStateChecked -> onPermissionStateChecked(event.granted)
         }
@@ -113,6 +116,18 @@ class TonicViewModel(
             }
         } else if (current.permission == PermissionStatusUi.GRANTED) {
             _state.update { it.copy(permission = PermissionStatusUi.UNKNOWN) }
+        }
+    }
+
+    private fun onSettingsMenuClicked() {
+        if (settingsNavigationPending) return
+        settingsNavigationPending = true
+        if (_state.value.isListening) {
+            stopListening()
+        }
+        val sent = _effects.trySend(TonicUiEffect.OpenSettingsScreen).isSuccess
+        if (!sent) {
+            settingsNavigationPending = false
         }
     }
 

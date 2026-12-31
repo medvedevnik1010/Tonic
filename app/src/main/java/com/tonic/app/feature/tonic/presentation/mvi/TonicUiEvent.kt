@@ -18,8 +18,14 @@ sealed interface TonicUiEvent {
     /** A4 reference decreased by one hertz. */
     data object DecreaseReferenceClicked : TonicUiEvent
 
-    /** Open-settings action tapped on the permanently denied banner. */
+    /** Open-settings action tapped on the permanently denied banner (opens system app settings). */
     data object OpenSettingsClicked : TonicUiEvent
+
+    /** Settings icon tapped on the main screen: open the in-app settings screen. */
+    data object SettingsMenuClicked : TonicUiEvent
+
+    /** In-app settings screen left composition: clears the pending navigation guard. */
+    data object SettingsScreenClosed : TonicUiEvent
 
     /**
      * Result of the system microphone permission request.

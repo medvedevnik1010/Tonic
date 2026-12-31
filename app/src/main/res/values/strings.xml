@@ -52,6 +52,13 @@
     <string name="tonic_reference_decrease_description">Decrease reference pitch</string>
     <string name="tonic_reference_increase_description">Increase reference pitch</string>
 
+    <!-- Settings screen -->
+    <string name="tonic_settings_title">Settings</string>
+    <string name="tonic_settings_subtitle">Tuning preferences</string>
+    <string name="tonic_settings_back_description">Back</string>
+    <string name="tonic_settings_open_description">Open settings</string>
+    <string name="tonic_settings_reference_description">Reference pitch used to calculate the note and tuning deviation.</string>
+
     <!-- Error banner -->
     <string name="tonic_error_title">Listening error</string>
     <string name="tonic_error_permission_denied">Microphone access is required to listen. Allow microphone access and try again.</string>
