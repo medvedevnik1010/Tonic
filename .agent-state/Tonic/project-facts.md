@@ -108,7 +108,7 @@ From `gradle/libs.versions.toml` and `app/build.gradle.kts`:
 - Paging: `absent`
 
 ### Build configuration
-- `compileSdk = 36`
+- `compileSdk = 37` with `compileSdkMinor = 2` (updated from 36 after generation: Compose 1.13.1 / navigation 2.10.2 require compileSdk >= 37.1; Android SDK Platform 37.2 installed in `/home/nikita/Android/Sdk/platforms/android-37.2`)
 - `minSdk = 26`
 - `targetSdk = 36`
 - Java source/target compatibility: `17`
