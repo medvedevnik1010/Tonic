@@ -131,12 +131,14 @@ class TonicViewModel(
             if (_state.value.isListening) {
                 stopListening()
             }
+            lastError = null
             _state.update {
                 it.copy(
                     permission = PermissionStatusUi.DENIED_CAN_ASK_AGAIN,
                     note = null,
                     chord = null,
                     inputLevel = 0f,
+                    error = null,
                 )
             }
         } else if (

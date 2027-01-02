@@ -82,9 +82,14 @@ fun TuningGauge(
             val strokeWidth = 10.dp.toPx()
             val tickPadding = 16.dp.toPx()
             val bottomPadding = 10.dp.toPx()
+            val majorTickLength = 8.dp.toPx()
+            val minorTickLength = 4.dp.toPx()
+            val tickGap = 3.dp.toPx()
+            val majorTickStrokeHalf = 1.dp.toPx()
+            val topTickOverhang = tickGap + majorTickStrokeHalf
             val radius = min(
                 size.width / 2f - tickPadding,
-                size.height - bottomPadding - strokeWidth / 2f,
+                size.height - bottomPadding - strokeWidth / 2f - topTickOverhang,
             )
             if (radius <= 0f) return@Canvas
             val center = Offset(size.width / 2f, size.height - bottomPadding)
@@ -113,7 +118,7 @@ fun TuningGauge(
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Butt),
             )
 
-            val tickOuterRadius = radius + strokeWidth / 2f + 3.dp.toPx()
+            val tickOuterRadius = radius + strokeWidth / 2f + tickGap
             for (index in 0..TICK_COUNT) {
                 val fraction = index.toFloat() / TICK_COUNT
                 val angleDeg = 180f + fraction * 180f
@@ -121,7 +126,7 @@ fun TuningGauge(
                 val dirX = cos(angleRad).toFloat()
                 val dirY = sin(angleRad).toFloat()
                 val isMajor = index % MAJOR_TICK_EVERY == 0
-                val tickLength = if (isMajor) 8.dp.toPx() else 4.dp.toPx()
+                val tickLength = if (isMajor) majorTickLength else minorTickLength
                 val outer = Offset(
                     center.x + dirX * tickOuterRadius,
                     center.y + dirY * tickOuterRadius,

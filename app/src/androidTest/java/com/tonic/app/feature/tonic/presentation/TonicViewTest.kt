@@ -319,7 +319,7 @@ class TonicViewTest {
     // --- Header and settings entry point ------------------------------------
 
     @Test
-    fun `main_screen_header_shows_lowercase_wordmark_subtitle_hides_A4_stepper_and_settings_icon_forwards_SettingsMenuClicked`() {
+    fun `main_screen_header_shows_lowercase_wordmark_hides_A4_stepper_and_settings_icon_forwards_SettingsMenuClicked`() {
         val wordmark = string(R.string.tonic_wordmark)
         assertEquals("tonic", wordmark)
         assertEquals("tonic", wordmark.lowercase())

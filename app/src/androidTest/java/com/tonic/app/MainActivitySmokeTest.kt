@@ -6,8 +6,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tonic.app.feature.tonic.presentation.model.PermissionStatusUi
+import com.tonic.app.feature.tonic.presentation.viewmodel.TonicViewModel
 import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -81,6 +85,8 @@ class MainActivitySmokeTest {
 
         compose.onNodeWithText(context.getString(R.string.tonic_settings_title))
             .assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.tonic_wordmark))
+            .assertIsDisplayed()
 
         // Reopening settings after back proves SettingsScreenClosed cleared the navigation guard.
         compose.onNodeWithContentDescription(
@@ -94,5 +100,57 @@ class MainActivitySmokeTest {
             .assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.tonic_reference_value_format, 440))
             .assertIsDisplayed()
+
+        // Changing the A4 reference must survive navigating back to the tuner and reopening
+        // settings because both destinations share the activity-scoped ViewModel.
+        compose.onNodeWithContentDescription(
+            context.getString(R.string.tonic_reference_increase_description),
+        )
+            .assertIsDisplayed()
+            .performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.tonic_reference_value_format, 441))
+            .assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(
+            context.getString(R.string.tonic_settings_back_description),
+        )
+            .assertIsDisplayed()
+            .performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.tonic_wordmark))
+            .assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(
+            context.getString(R.string.tonic_settings_open_description),
+        )
+            .assertIsDisplayed()
+            .performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.tonic_reference_value_format, 441))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun lifecycle_observer_stops_capture_on_stop_and_restarts_it_on_resume() {
+        compose.waitForIdle()
+        val viewModel = ViewModelProvider(compose.activity)[TonicViewModel::class.java]
+
+        // The activity is resumed with RECORD_AUDIO granted, so AppNavGraph's lifecycle
+        // observer has activated the shared ViewModel and capture is listening.
+        compose.waitUntil(5_000) {
+            viewModel.state.value.permission == PermissionStatusUi.GRANTED &&
+                viewModel.state.value.isListening
+        }
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.waitUntil(5_000) {
+            !viewModel.state.value.isListening
+        }
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(5_000) {
+            viewModel.state.value.isListening
+        }
     }
 }

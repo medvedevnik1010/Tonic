@@ -1,178 +1,201 @@
 # Test report — Tonic
 
 Mode: EXECUTE
-Task: custom-task — remove Listen/Stop button, make listening lifecycle-driven (auto-start in
-foreground, stop in background), and redesign the header with a lowercase handwritten wordmark
-(bundled Caveat SemiBold) plus decorative tuning-fork `TonicLogo`.
+Task: custom-task — user-reported predictive swipe-back animation direction fix in
+`AppNavGraph.kt`: right-edge swipe-back followed the swipe (screen moved right-to-left) and the
+user asked for the pop transition to always go left-to-right because Tonic is below Settings in
+the back stack.
 
-Files (tests owned by test-engineer):
-- `app/src/test/java/com/tonic/app/core/testing/MainDispatcherRule.kt` (unchanged)
-- `app/src/test/java/com/tonic/app/feature/tonic/domain/usecase/SyntheticAudio.kt` (unchanged)
-- `app/src/test/java/com/tonic/app/feature/tonic/domain/usecase/ObserveTonicAnalysisUseCaseTest.kt` (unchanged, 23 tests)
-- `app/src/test/java/com/tonic/app/feature/tonic/presentation/mapper/TonicUiMapperTest.kt` (unchanged, 14 tests)
-- `app/src/test/java/com/tonic/app/feature/tonic/presentation/viewmodel/TonicViewModelTest.kt`
-  (rewritten for `AppActiveChanged` lifecycle + new permission sync semantics; 39 tests)
-- `app/src/androidTest/java/com/tonic/app/feature/tonic/presentation/TonicViewTest.kt`
-  (updated: removed Listen/Stop/permission-hint assertions; header wordmark/subtitle, no-action
-  normal states, denied banner Retry forwarding, no-scroll detecting/waiting fit; 13 tests)
-- `app/src/androidTest/java/com/tonic/app/feature/tonic/presentation/SettingsViewTest.kt` (unchanged, 7 tests)
-- `app/src/androidTest/java/com/tonic/app/feature/tonic/di/TonicModuleTest.kt` (unchanged, 1 test)
-- `app/src/androidTest/java/com/tonic/app/MainActivitySmokeTest.kt`
-  (updated: header wordmark/subtitle assertions; grants RECORD_AUDIO before smoke tests; 2 tests)
-- `.agent-state/Tonic/test-report.md` (this report)
+## Production change (by orchestrator; **not edited by test-engineer**)
 
-Verified change set: branch `master` @ `a18a006` + working tree (uncommitted custom-task changes).
-`git diff --stat` (test-engineer files):
-- `app/src/test/.../TonicViewModelTest.kt` (+~340 changed)
-- `app/src/androidTest/.../TonicViewTest.kt`
-- `app/src/androidTest/.../MainActivitySmokeTest.kt`
-By test-engineer: only files under `app/src/test/**`, `app/src/androidTest/**` and this report were
-modified. No production code, Gradle file, contract, registry, README or ledger was edited by
-test-engineer.
-Production change set under test (frozen; not touched by test-engineer):
-- `app/src/main/java/com/tonic/app/feature/tonic/presentation/mvi/TonicUiEvent.kt`
-  (removed `StartClicked`/`StopClicked`, added `AppActiveChanged`)
-- `app/src/main/java/com/tonic/app/feature/tonic/presentation/viewmodel/TonicViewModel.kt`
-  (isActive/initial-permission tracking, auto-start/stop, permission sync, settings keeps capture)
-- `app/src/main/java/com/tonic/app/navigation/AppNavGraph.kt`
-  (ON_START/ON_STOP lifecycle observer dispatching `AppActiveChanged`)
-- `app/src/main/java/com/tonic/app/feature/tonic/presentation/ui/TonicView.kt`
-  (removed primary action area; header with `TonicLogo` + lowercase wordmark + gear; denied banner Retry)
-- `app/src/main/java/com/tonic/app/feature/tonic/presentation/ui/component/TonicLogo.kt` (new)
-- `app/src/main/java/com/tonic/app/core/ui/theme/Type.kt` (`TonicWordmarkFontFamily`, Caveat SemiBold)
-- `app/src/main/res/values/strings.xml` and `app/src/main/res/values-ru/strings.xml`
-  (added `tonic_wordmark`; removed `tonic_listen_action`/`tonic_stop_action`/`tonic_permission_required_hint`;
-  updated `tonic_idle_hint`/`tonic_permission_denied_message`)
+- `app/src/main/java/com/tonic/app/navigation/AppNavGraph.kt`:
+  - Removed the edge/RTL helper `predictiveSlideDirection`, the `NavigationEvent` import,
+    `LocalLayoutDirection` import and `layoutDirection` value.
+  - `predictivePopEnterTransition` now always calls
+    `slideIntoContainer(towards = SlideDirection.End, animationSpec = tween(300))`.
+  - `predictivePopExitTransition` now always calls
+    `slideOutOfContainer(towards = SlideDirection.End, animationSpec = tween(300))`.
+  - Predictive pop therefore always slides left-to-right toward `End` (current screen exits to
+    the right, previous stack destination enters from the left), matching
+    `popEnterTransition`/`popExitTransition` and their 300 ms `tween`, regardless of the swipe
+    edge or layout direction.
+  - **CR-13 edge/RTL-aware behavior is superseded by the user's product decision:** the previous
+    `EDGE_LEFT`/`EDGE_RIGHT` + `LocalLayoutDirection` mapping is intentionally removed. This
+    report updates its acceptance mapping and limitations accordingly.
+- Other working-tree changes from earlier rounds (opaque destination roots in `TonicView.kt` /
+  `SettingsView.kt`, `TuningGauge.kt` tick-overhang radius, `TonicViewModel.kt` stale-error clear,
+  guarded `onNavigateBack` in `AppNavGraph.kt`) remain frozen for this run.
+- No test source change was needed: no test references `predictiveSlideDirection`,
+  `NavigationEvent`, `swipeEdge`, `layoutDirection` or the removed edge/RTL behavior (verified by
+  grep over `app/src/test` and `app/src/androidTest`). No flaky gesture tests were added.
+
+## Files
+
+### Production files changed by the orchestrator (frozen for this run; **not edited by test-engineer**)
+- `app/src/main/java/com/tonic/app/navigation/AppNavGraph.kt` — predictive pop always
+  `SlideDirection.End`; removed `predictiveSlideDirection`, `NavigationEvent`,
+  `LocalLayoutDirection`, `layoutDirection` (plus earlier CR-11 guarded back).
+- `app/src/main/java/com/tonic/app/feature/tonic/presentation/ui/TuningGauge.kt` — earlier CR-1.
+- `app/src/main/java/com/tonic/app/feature/tonic/presentation/viewmodel/TonicViewModel.kt` — earlier CR-8.
+- `app/src/main/java/com/tonic/app/feature/tonic/presentation/ui/TonicView.kt` and
+  `SettingsView.kt` — earlier opaque root backgrounds.
+
+### Test files (unchanged this round — all pre-existing, re-executed fresh)
+- `app/src/test/java/com/tonic/app/core/testing/MainDispatcherRule.kt`
+- `app/src/test/java/com/tonic/app/feature/tonic/domain/usecase/SyntheticAudio.kt`
+- `app/src/test/java/com/tonic/app/feature/tonic/domain/usecase/ObserveTonicAnalysisUseCaseTest.kt` (24 tests)
+- `app/src/test/java/com/tonic/app/feature/tonic/presentation/mapper/TonicUiMapperTest.kt` (14 tests)
+- `app/src/test/java/com/tonic/app/feature/tonic/presentation/viewmodel/ControllableAudioFrameSource.kt`
+- `app/src/test/java/com/tonic/app/feature/tonic/presentation/viewmodel/TonicViewModelTestSupport.kt`
+- `app/src/test/java/com/tonic/app/feature/tonic/presentation/viewmodel/TonicViewModelTest.kt` (23 tests)
+- `app/src/test/java/com/tonic/app/feature/tonic/presentation/viewmodel/TonicViewModelLifecycleTest.kt` (17 tests)
+- `app/src/androidTest/java/com/tonic/app/MainActivitySmokeTest.kt` (3 tests)
+- `app/src/androidTest/java/com/tonic/app/feature/tonic/presentation/TonicViewTest.kt` (13 tests)
+- `app/src/androidTest/java/com/tonic/app/feature/tonic/presentation/SettingsViewTest.kt` (7 tests)
+- `app/src/androidTest/java/com/tonic/app/feature/tonic/di/TonicModuleTest.kt` (1 test)
+
+### Report touched by test-engineer
+- `.agent-state/Tonic/test-report.md` (this file, overwritten with fresh EXECUTE evidence).
+
+Verified change set: branch `master` @ `a1caf45` + uncommitted working tree.
+`git diff a1caf45 --stat -- app/src/main app/src/test app/src/androidTest` at verification time:
+```
+ .../java/com/tonic/app/MainActivitySmokeTest.kt    |  58 +++
+ .../feature/tonic/presentation/TonicViewTest.kt    |   2 +-
+ .../feature/tonic/presentation/ui/SettingsView.kt  |   2 +
+ .../app/feature/tonic/presentation/ui/TonicView.kt |   2 +
+ .../tonic/presentation/ui/component/TuningGauge.kt |  11 +-
+ .../tonic/presentation/viewmodel/TonicViewModel.kt |   2 +
+ .../java/com/tonic/app/navigation/AppNavGraph.kt   |  50 +-
+ .../usecase/ObserveTonicAnalysisUseCaseTest.kt     |  23 +-
+ .../presentation/viewmodel/TonicViewModelTest.kt   | 509 +--------------------
+ 9 files changed, 149 insertions(+), 510 deletions(-)
+```
+Untracked test files (not in `git diff --stat`):
+`TonicViewModelLifecycleTest.kt` (17 tests), `ControllableAudioFrameSource.kt`,
+`TonicViewModelTestSupport.kt`.
+No build file or dependency changes (`app/build.gradle.kts`, `gradle/libs.versions.toml` untouched).
+By test-engineer: only `.agent-state/Tonic/test-report.md` was written this round; test sources
+are byte-identical to the prior verified run. No production file, Gradle file, contract, registry,
+review report, ledger or README was edited by test-engineer.
 
 ## Commands and results
 
-JVM unit tests (final run after all test edits):
+Device wait (emulator `emulator-5554`, AVD `Medium_Phone_API_36.0`):
+```
+ADB=/home/nikita/Android/Sdk/platform-tools/adb
+$ADB wait-for-device
+until [ "$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+```
+Result: `emulator-5554` became `device`; `sys.boot_completed = 1`; API 36; Android 16;
+1080x2400 @ 420 dpi; `x86_64` (`sdk_gphone64_x86_64`).
+
+JVM unit tests (fresh run with `--rerun-tasks` after the frozen production tree):
 ```
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew :app:testDebugUnitTest --rerun-tasks --console=plain
 ```
-Result: BUILD SUCCESSFUL — **76 tests, 0 failures, 0 errors, 0 skipped**
-- `com.tonic.app.feature.tonic.domain.usecase.ObserveTonicAnalysisUseCaseTest` — 23 tests, 0 failures
-- `com.tonic.app.feature.tonic.presentation.mapper.TonicUiMapperTest` — 14 tests, 0 failures
-- `com.tonic.app.feature.tonic.presentation.viewmodel.TonicViewModelTest` — 39 tests, 0 failures
+Result: BUILD SUCCESSFUL in 18s — **78 tests, 0 failures, 0 errors, 0 skipped**
+(from `app/build/test-results/testDebugUnitTest/*.xml`):
+- `com.tonic.app.feature.tonic.domain.usecase.ObserveTonicAnalysisUseCaseTest` — **24 tests**, 0 failures
+- `com.tonic.app.feature.tonic.presentation.mapper.TonicUiMapperTest` — **14 tests**, 0 failures
+- `com.tonic.app.feature.tonic.presentation.viewmodel.TonicViewModelTest` — **23 tests**, 0 failures
+- `com.tonic.app.feature.tonic.presentation.viewmodel.TonicViewModelLifecycleTest` — **17 tests**, 0 failures
+- Total: 24 + 14 + 23 + 17 = **78**
 
-Instrumented tests (final run after all test edits):
+Instrumented tests (fresh `installDebug` + permission grant + connected run on emulator):
 ```
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew :app:installDebug --console=plain
-/home/nikita/Android/Sdk/platform-tools/adb shell pm grant com.tonic.app android.permission.RECORD_AUDIO
+/home/nikita/Android/Sdk/platform-tools/adb -s emulator-5554 shell pm grant com.tonic.app android.permission.RECORD_AUDIO
 ANDROID_SERIAL=emulator-5554 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew :app:connectedDebugAndroidTest --console=plain
 ```
-Result: BUILD SUCCESSFUL — **23 tests, 0 failures, 0 errors, 0 skipped**
-- Device: `emulator-5554` — AVD `Medium_Phone_API_36.0(AVD) - 16`, Android 16 (API 36), 1080x2400 @ 420 dpi
-- `TonicViewTest` — 13 tests, 0 failures (incl. no-scroll detecting/waiting fit, header wordmark/subtitle,
-  no Listen/Stop action, denied Retry/Open settings forwarding, dark theme, 1.3x font scale)
-- `SettingsViewTest` — 7 tests, 0 failures
-- `TonicModuleTest` — 1 test, 0 failures
-- `MainActivitySmokeTest` — 2 tests, 0 failures (header smoke + main → settings → back → reopen settings)
+Result: `installDebug` BUILD SUCCESSFUL in 3s (`Installed on 1 device`);
+`connectedDebugAndroidTest` BUILD SUCCESSFUL in 46s — **24 tests, 0 failures, 0 errors, 0 skipped**
+(from `app/build/outputs/androidTest-results/connected/debug/TEST-Medium_Phone_API_36.0(AVD) - 16.xml`):
+- Device: `emulator-5554` — AVD `Medium_Phone_API_36.0(AVD) - 16`, Android 16 (API 36),
+  1080x2400 @ 420 dpi, `x86_64` (`sdk_gphone64_x86_64`), `sys.boot_completed = 1`.
+- `com.tonic.app.MainActivitySmokeTest` — **3 tests**, 0 failures (header smoke; main → settings →
+  back → reopen → A4 440 → increase to 441 → back → reopen 441 persists; lifecycle
+  CREATED↔RESUMED listener stop/restart)
+- `com.tonic.app.feature.tonic.presentation.TonicViewTest` — **13 tests**, 0 failures
+- `com.tonic.app.feature.tonic.presentation.SettingsViewTest` — **7 tests**, 0 failures
+- `com.tonic.app.feature.tonic.di.TonicModuleTest` — **1 test**, 0 failures
+- Total: 3 + 13 + 7 + 1 = **24**
 
-Permission handling for smoke tests: the app now auto-requests RECORD_AUDIO and auto-starts listening
-on first foreground activation. Before the instrumented run the debug APK was installed and
-`adb shell pm grant com.tonic.app android.permission.RECORD_AUDIO` was executed; additionally
-`MainActivitySmokeTest` grants the permission in `@BeforeClass` through
-`UiAutomation.executeShellCommand("pm grant <package> android.permission.RECORD_AUDIO")` so the
-system dialog does not interfere after Gradle reinstalls the APK. No new Gradle dependencies were added.
+Quality checks:
+- No test file references removed `predictiveSlideDirection`, `NavigationEvent`, `swipeEdge`,
+  `layoutDirection` or edge-aware behavior.
+- No prohibited patterns in tests: no `Thread.sleep`, `runBlocking`, `.first()`/`.toList()`
+  in `app/src/test` or `app/src/androidTest` (grep returned no matches).
+- No new Gradle dependencies.
 
 Token test: N/A (no design system; contract `designSystem: null`).
 
-Result: 76 JVM tests / 23 instrumented tests / 0 failures / 0 errors / 0 skipped
-Device: `emulator-5554` AVD `Medium_Phone_API_36.0`, Android 16 (API 36), 1080x2400 @ 420 dpi
+Result: 78 JVM tests / 24 instrumented tests / 0 failures / 0 errors / 0 skipped
+Device: `emulator-5554`, AVD `Medium_Phone_API_36.0`, Android 16 (API 36), 1080x2400 @ 420 dpi
 
-Timestamp: 2026-12-31T12:36:09+03:00
-
-## Custom-task test coverage
-
-### Always-listening lifecycle (`TonicViewModelTest`)
-
-- `AppActiveChanged true with UNKNOWN permission emits RequestMicrophonePermission once and repeats are deduped`
-  — foreground activation with UNKNOWN emits one `RequestMicrophonePermission`; repeated active events,
-  `PermissionStateChecked(false)`, and background/foreground cycles emit no duplicate; no capture starts.
-- `AppActiveChanged true with DENIED_CAN_ASK_AGAIN does not auto request or listen`
-- `AppActiveChanged true with DENIED_PERMANENTLY does not auto request or listen`
-- `AppActiveChanged true with GRANTED permission auto starts listening`
-  — `PermissionResult(granted=true)` while inactive sets GRANTED without capture
-  (`PermissionResult granted while inactive sets GRANTED without starting capture`), then foreground starts capture.
-- `PermissionResult granted while active auto starts listening`
-- `PermissionStateChecked true while active auto starts listening`
-- `PermissionStateChecked true while inactive sets GRANTED without starting capture`
-- `PermissionStateChecked true after settings grant clears PermissionDenied error and starts listening`
-- `PermissionStateChecked false while GRANTED stops capture clears note chord and level and sets DENIED_CAN_ASK_AGAIN`
-- `PermissionStateChecked false while UNKNOWN and active does not duplicate the initial permission request`
-- `PermissionStateChecked false while UNKNOWN and inactive emits nothing until activation requests once`
-- `PermissionStateChecked false leaves UNKNOWN and denied states unchanged`
-- `AppActiveChanged false cancels active capture clears state and does not restart while inactive`
-  — background stops capture, clears note/chord/level/error, and a permission sync while still inactive
-  does not restart capture.
-- `background then foreground cancels and restarts capture repeatedly`
-- `background then foreground after an error restarts listening and clears the error`
-- `failure while listening clears a previously detected note chord and input level`
-  — mid-stream `AudioCaptureException` after frames emitted clears note/chord/level and stops capture.
-- Settings no longer stops listening:
-  `SettingsMenuClicked while listening keeps capture active and emits OpenSettingsScreen`,
-  `repeated SettingsMenuClicked while navigation pending emits only one OpenSettingsScreen and keeps capture active`,
-  `SettingsScreenClosed clears pending guard so SettingsMenuClicked emits OpenSettingsScreen again`.
-- All existing error/retry, A4 reference restart, clamp, ViewModel clear, channel-effect tests still pass.
-
-### Header / no Listen button (`TonicViewTest`, `MainActivitySmokeTest`)
-
-- `TonicViewTest.idle_state_renders_wordmark_idle_hint_chord_card_and_only_settings_action`
-  — lowercase wordmark (`tonic`), subtitle, idle hint (`Tuning paused`), chord card; settings gear is
-  the only clickable control (asserts absence of Listen/Stop buttons via click-action count).
-- `TonicViewTest.waiting_state_shows_listener_hint_no_chord_gauge_input_level_and_only_settings_action`
-  — waiting state has no Stop button; gauge/input level/chord shown.
-- `TonicViewTest.detecting_state_renders_note_frequency_cents_gauge_and_chord_details_without_scrolling`
-  — note/frequency/cents/gauge/chord card all `assertIsDisplayed()` without `performScrollTo()`;
-  only settings gear clickable.
-- `TonicViewTest.main_screen_header_shows_lowercase_wordmark_subtitle_hides_A4_stepper_and_settings_icon_forwards_SettingsMenuClicked`
-  — wordmark is `"tonic"` lowercase, subtitle shown, A4 stepper hidden, gear forwards `SettingsMenuClicked`.
-- `TonicViewTest.denied_permission_with_can_ask_again_shows_explanation_and_Retry_forwards_RetryClicked`
-  — denied banner Retry forwards `RetryClicked`; Open settings absent.
-- `TonicViewTest.permanently_denied_permission_shows_Open_settings_action_and_forwards_OpenSettingsClicked`
-  — permanent denied forwards `OpenSettingsClicked`; screen remains usable (settings gear + chord card).
-- `TonicViewTest.error_state_shows_message_and_Retry_forwards_RetryClicked` — error Retry unchanged;
-  only Retry and settings gear interactive.
-- `MainActivitySmokeTest.app_starts_with_koin_navigation_and_tonic_header_rendered`
-  — real Koin/NavHost launch shows lowercase wordmark, subtitle and settings gear.
-- Dark theme and 1.3x font scale tests retained; 1.3x scrolls to chord card proving scroll fallback.
+Timestamp: 2027-01-02T13:29:02+03:00
 
 ## Acceptance criteria → tests
 
 | # | Acceptance criterion (contract.md / custom task) | Test class / method(s) | Result |
 |---|---|---|---|
-| 1 | Single-screen Compose offline app; no data layer/repository; `AudioFrameSource`; pure-Kotlin DSP | `MainActivitySmokeTest.app_starts_with_koin_navigation_and_tonic_header_rendered`; `TonicModuleTest`; `ObserveTonicAnalysisUseCaseTest`; `TonicViewTest` states | PASS (header/nav custom task applied; offline/no-data unchanged) |
-| 2 | Microphone permission flow (now automatic on foreground activation; no Listen tap) | `TonicViewModelTest` app-active/permission tests: UNKNOWN one-shot request + dedupe, denied states no auto-request, `PermissionResult` active/inactive, `PermissionStateChecked` true/false all states and settings-grant error clearing; `TonicViewTest` denied banners | PASS |
-| 3 | Clean equal-tempered tones E2..C6 at A4=440 detection | `ObserveTonicAnalysisUseCaseTest` detection/cents tests | PASS |
-| 4 | Note display, gauge, input level, jitter suppression | `ObserveTonicAnalysisUseCaseTest`; `TonicUiMapperTest`; `TonicViewTest` detecting/waiting tests (note/gauge/input displayed) | PASS (Canvas needle pixels not asserted) |
-| 5 | A4 reference default 440; ±1 within 415..466; restart while listening; disabled at bounds | `ObserveTonicAnalysisUseCaseTest`; `TonicViewModelTest` reference tests (incl. active stream restart and at-bound no-restart); `TonicUiMapperTest`; `SettingsViewTest` 4 reference/stepper tests | PASS |
-| 6 | Silence/noise timeout, no stale note, sanitized UiState | `ObserveTonicAnalysisUseCaseTest`; `TonicUiMapperTest`; `TonicViewTest` waiting state; `TonicViewModelTest` failure/background clearing | PASS |
-| 7 | Chord estimation 24 triads, harmonic-rich single note no chord, card | `ObserveTonicAnalysisUseCaseTest`; `TonicViewModelTest` chord test; `TonicUiMapperTest`; `TonicViewTest` chord tests | PASS |
-| 8 | Start/Stop → now background/foreground lifecycle (stop cancels capture, clears state; foreground restarts; ViewModel clear stops) | `TonicViewModelTest`: `AppActiveChanged false cancels active capture clears state and does not restart while inactive`, `background then foreground cancels and restarts capture repeatedly`, `background then foreground after an error restarts listening and clears the error`, `clearing the ViewModel cancels active capture`; `TonicViewTest`: no Stop action in waiting/detecting | PASS |
-| 9 | Failure handling and Retry, CancellationException | `ObserveTonicAnalysisUseCaseTest`; `TonicUiMapperTest`; `TonicViewModelTest` SecurityException/AudioCaptureException/UnknownError + mid-stream failure + Retry; `TonicViewTest` error Retry | PASS |
-| 10 | UI quality: Material 3 light/dark, spacing, strings en/ru, content descriptions, 48dp, 1.3x font, previews | `TonicViewTest` + `SettingsViewTest` (resources, dark theme, 1.3x font, content descriptions); `TonicUiMapperTest`; `@Preview` compilation | PASS (ru rendering, 48dp metrics, preview rendering static/design review) |
-| 11 | Architecture: single UseCase invoke, pure domain, ViewModel depends on UseCase only, Channel effects, lifecycle collection | `ObserveTonicAnalysisUseCaseTest`; `TonicViewModelTest.state never carries an effect and effects are delivered through the channel`; `TonicModuleTest` | PASS |
-| 12 | Tests: UseCase, ViewModel (`MainDispatcherRule`+Turbine), Compose smoke | 76 JVM (23 UseCase + 14 mapper + 39 ViewModel), 23 instrumented (13 TonicView + 7 SettingsView + 1 Koin + 2 MainActivity). No `Thread.sleep`, `runBlocking`, `first()` on infinite flows. | PASS |
-| 13 | **Custom task:** listening active automatically in foreground / stopped in background; no Listen/Stop button; header lowercase handwritten wordmark (`tonic`, Caveat SemiBold) + `TonicLogo` + subtitle + gear; normal detecting/waiting fits without scrolling; denied can-ask-again Retry action; settings keeps capture | `TonicViewModelTest` lifecycle/permission/settings tests; `TonicViewTest` wordmark/subtitle/no-action/click-count and no-scroll chord assertions; `MainActivitySmokeTest` header + settings navigation; `AppNavGraph` ON_START/ON_STOP wired (`MainActivitySmokeTest` launch exercises it) | PASS |
+| 1 | Single-screen Compose offline app; no data layer/repository; `AudioFrameSource`; pure-Kotlin DSP | `MainActivitySmokeTest.app_starts_with_koin_navigation_and_tonic_header_rendered`; `TonicModuleTest`; `ObserveTonicAnalysisUseCaseTest`; `TonicViewTest` states | PASS |
+| 2 | Microphone permission flow (one-time request on foreground activation; denial explanation; settings return grants; ViewModel owns permission UI state) | `TonicViewModelLifecycleTest` (UNKNOWN dedupe, denied states, `PermissionResult` active/inactive, `PermissionStateChecked` all paths, settings-grant error clearing, stale-error clear on granted→denied); `TonicViewTest` denied/permanent-denied banners; `MainActivitySmokeTest` grants through real activity | PASS |
+| 3 | Clean equal-tempered tones E2..C6 at A4=440 detection | `ObserveTonicAnalysisUseCaseTest`; `TonicViewModelTest.analysis frames flow into state...` | PASS |
+| 4 | Note display, tuning gauge, input level, jitter suppression | `ObserveTonicAnalysisUseCaseTest`; `TonicUiMapperTest`; `TonicViewTest` detecting/waiting states; **CR-1** `TuningGauge.kt` radius reserves tick overhang (static inspection + Canvas render in smoke) | PASS (Canvas tick/needle pixels not asserted) |
+| 5 | A4 reference default 440; ±1 within 415..466; restart while listening; disabled at bounds | `ObserveTonicAnalysisUseCaseTest`; `TonicViewModelTest` 4 reference tests; `TonicUiMapperTest`; `SettingsViewTest` reference tests; **CR-5** `MainActivitySmokeTest` 440→441 round-trip across back/reopen | PASS |
+| 6 | Silence/noise timeout, no stale note, sanitized UiState | `ObserveTonicAnalysisUseCaseTest` (incl. **CR-3** triad→silence chord clearing); `TonicUiMapperTest`; `TonicViewModelTest.failure while listening clears...`; `TonicViewModelLifecycleTest` background clearing; `TonicViewTest` waiting state | PASS |
+| 7 | Chord estimation 24 triads, harmonic-rich single note no chord, chord card | `ObserveTonicAnalysisUseCaseTest` (24 triads, harmonic single note, triad→silence clearing); `TonicViewModelTest.chord frames update...`; `TonicUiMapperTest`; `TonicViewTest` chord tests | PASS |
+| 8 | Start/Stop → lifecycle-driven listening (stop cancels capture and clears state; foreground restarts; ViewModel clear stops) | `TonicViewModelLifecycleTest`: `AppActiveChanged false cancels...`, `background then foreground...`, `background then foreground after an error...`; `TonicViewModelTest.clearing the ViewModel cancels active capture`; **CR-9** `MainActivitySmokeTest.lifecycle_observer_stops_capture_on_stop_and_restarts_it_on_resume` | PASS |
+| 9 | Failure handling and Retry, CancellationException rethrown | `ObserveTonicAnalysisUseCaseTest`; `TonicUiMapperTest`; `TonicViewModelTest` SecurityException/AudioCaptureException/UnknownError/mid-stream failure/Retry; `TonicViewModelLifecycleTest` foreground-after-error and **CR-8 stale PermissionDenied clear**; `TonicViewTest` error Retry | PASS |
+| 10 | UI quality: Material 3 light/dark, spacing, strings en/ru, content descriptions, 48dp, 1.3x font, previews | `TonicViewTest` + `SettingsViewTest` (resources, dark theme, 1.3x font, content descriptions); `TonicUiMapperTest`; `@Preview` compilation | PASS (ru rendering, 48dp metrics, preview rendering covered by review/static) |
+| 11 | Architecture: single UseCase invoke, pure domain, ViewModel depends on UseCase only, Channel effects, lifecycle collection | `ObserveTonicAnalysisUseCaseTest`; `TonicViewModelTest.state never carries an effect...`; `TonicModuleTest`; `TonicViewModelLifecycleTest`; **CR-9** real `AppNavGraph` `ON_START`/`ON_STOP` observer wiring exercised through `ActivityScenario` in `MainActivitySmokeTest` | PASS |
+| 12 | Tests: UseCase, ViewModel (`MainDispatcherRule`+Turbine), Compose smoke | 78 JVM (24 UseCase + 14 mapper + 23 `TonicViewModelTest` + 17 `TonicViewModelLifecycleTest`), 24 instrumented (13 `TonicViewTest` + 7 `SettingsViewTest` + 1 `TonicModuleTest` + 3 `MainActivitySmokeTest`) | PASS |
+| 13 | **Custom:** always-listening in foreground / stopped in background; no Listen/Stop button; settings keeps capture; lowercase handwritten `tonic` wordmark + `TonicLogo` + gear; **no main-screen subtitle**; detecting/waiting fit without scrolling | `TonicViewModelLifecycleTest`; `TonicViewModelTest` settings tests; `TonicViewTest` header no-scroll tests; `MainActivitySmokeTest` wordmark + gear; **CR-9** lifecycle observer test | PASS |
+| 14 | **Custom (updated):** swipe-back animation overlay fix — opaque `colorScheme.background` on both destination roots; explicit `NavHost` transitions; **predictive pop always slides left-to-right toward `SlideDirection.End`** (current screen exits right, previous stack destination enters from left) via `predictivePopEnterTransition`/`predictivePopExitTransition` with `tween(300)`, regardless of swipe edge/direction — same as regular pop, per user product decision (supersedes CR-13 edge/RTL-aware behavior); **CR-11** guarded back pop only while on Settings | `MainActivitySmokeTest` settings flow (real Koin/`NavHost` navigation, back, reopen, A4 round-trip, `waitForIdle()` after navigation); `TonicViewTest`/`SettingsViewTest` render both roots; uniform `SlideDirection.End` predictive config + removal of edge helper verified by static inspection of `AppNavGraph.kt` + compiled/exercised `NavHost` flow | PASS (visual gesture animation not pixel-asserted) |
+| 15 | **Custom CR-3:** chord-clearing assertion is non-vacuous; triad detector cleared by silence | `ObserveTonicAnalysisUseCaseTest.detected triad chord is cleared by silence frames`; vacuous sine-only assertion removed | PASS |
+| 16 | **Custom CR-8:** `GRANTED → denied` sync clears stale `error`/`lastError` when capture already stopped | `TonicViewModelLifecycleTest.PermissionStateChecked false after a permission failure clears stale error and lastError` | PASS |
+| 17 | **Custom CR-5:** changed A4 reference persists across settings → main → settings | `MainActivitySmokeTest.settings_icon_opens_settings_screen_and_back_returns_to_main_screen` (440 → 441 → back → reopen 441) | PASS |
+| 18 | **Custom CR-9:** instrumented lifecycle test exercises `AppNavGraph` observer wiring | `MainActivitySmokeTest.lifecycle_observer_stops_capture_on_stop_and_restarts_it_on_resume` | PASS |
+| 19 | **Custom CR-1:** gauge radius reserves outer tick overhang | `TuningGauge.kt` static inspection + `TonicViewTest` gauge render tests | PASS (pixel-level tick clip not asserted) |
+| 20 | **Custom ARCH-001:** every test file < 1000 lines; `MainDispatcherRule` + Turbine; no prohibited patterns | Source counts; JVM + instrumented runs green; grep clean | PASS |
 
 ## Defects / blockers
 
-- **Production defects:** none found. No failing test required production changes.
-- Observation: Compose test rules use v1 `createComposeRule`/`createAndroidComposeRule`, emitting
-  deprecation warnings recommending v2 APIs; tests compile and pass with existing API.
+- **Production defects found by tests:** none. No failing test required production changes; all
+  tests pass against the frozen production tree (including the always-`End` predictive pop in
+  `AppNavGraph.kt`, CR-1 gauge radius, CR-8 error clearing, CR-11 guarded back).
 - Instrumented method names use underscores (D8 rejects spaces for `minSdk 26`).
-- No test dependency was missing; `app/build.gradle.kts` and `gradle/libs.versions.toml` untouched.
+- Compose test rules still use v1 `createComposeRule`/`createAndroidComposeRule` (deprecation
+  warnings only); tests compile and pass, no Gradle changes made.
+- No missing test dependency; `MISSING_INPUT` not required.
 
 ## Limitations
 
-- No real microphone capture (emulator `-no-audio`); deterministic synthetic PCM16 mono 48 kHz frames.
+- **Visual gesture animation is not pixel-asserted:** the predictive-pop transition direction is
+  verified by static inspection of `AppNavGraph.kt` (`predictivePopEnterTransition`/
+  `predictivePopExitTransition` both use `SlideDirection.End` with `tween(300)`; no edge/RTL
+  branching remains) and by the passing real `NavHost` navigation smoke flow with
+  `waitForIdle()`. No driven system predictive-back gesture, frame capture, or screenshot
+  assertion was performed, and no flaky gesture test was added. CR-11 guarded back is exercised by
+  normal back/reopen but a rapid double-back during the 300 ms exit transition is not directly
+  driven.
+- **CR-13 superseded:** the former edge/RTL-aware predictive slide is intentionally removed by
+  the orchestrator's product decision; there is no remaining edge-aware behavior to assert.
+- CR-1 tick-overhang fix is verified statically (radius now subtracts `topTickOverhang`) and by
+  gauge rendering tests, not by pixel-diffing the Canvas top edge; needle/tick pixels remain
+  unasserted.
+- CR-7 (settings guard reset timing) and CR-10 (background/transition pixel assertions) remain
+  deferred and unchanged.
+- `lastError` is private; CR-8 test asserts the observable stale `error` clearing and a clean
+  subsequent grant/restart, which is the behaviorally distinguishable path.
+- No real microphone capture (emulator `-no-audio`); ViewModel/use-case analysis uses
+  deterministic synthetic PCM16 mono 48 kHz frames. Real `AudioRecord` starts on the emulator and
+  the lifecycle test observes `isListening` state transitions, not audio content.
 - System permission dialog and Android Settings intent are not launched on-device; verified at
-  ViewModel/Channel and stateless View level. Real Koin + NavHost navigation and activity lifecycle
-  wiring are exercised in `MainActivitySmokeTest`.
-- Canvas-drawn tuning-fork logo, gauge pixels, Caveat font glyph rendering and Russian locale rendering
-  are not pixel-asserted; `TonicLogo` is intentionally decorative with no semantics.
-- No-scroll fit is asserted on the reference emulator viewport (1080x2400 @ 420 dpi, default font scale);
-  the 1.3x font-scale test still scrolls to verify the retained scroll fallback.
+  ViewModel/Channel and stateless View level plus real Koin/`NavHost`/Activity lifecycle smoke.
+- Canvas-drawn tuning-fork logo, gauge pixels, Caveat font glyph rendering and Russian locale
+  rendering are not pixel-asserted.
 - No design-token test (`designSystem: null`).
-- Test files were authored and executed by test-engineer; production code was not modified.
+- Tests were authored earlier and re-executed fresh by test-engineer; no production code
+  (including the predictive-pop change) was modified by test-engineer.

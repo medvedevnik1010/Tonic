@@ -265,7 +265,6 @@ class ObserveTonicAnalysisUseCaseTest {
         assertNotNull("Stable note was never cleared after silence", clearedIndex)
         val elapsedMillis = (clearedIndex!! - 2 + 1) * TEST_FRAME_DURATION_MS
         assertTrue("Note was held for $elapsedMillis ms (> 1000 ms)", elapsedMillis <= 1000.0)
-        assertTrue(analyses.drop(2).all { it.chord == null })
         assertEquals(0f, analyses.last().inputLevel, 0.0001f)
     }
 
@@ -428,6 +427,28 @@ class ObserveTonicAnalysisUseCaseTest {
 
         assertTrue("Single harmonic note must not report a chord", analyses.all { it.chord == null })
         assertNote(analyses.last().note, PitchClass.C, 4, midiToFrequency(60), maxCents = 10f)
+    }
+
+    @Test
+    fun `detected triad chord is cleared by silence frames`() = runTest {
+        val triad = triadFrame(rootMidi = 60, thirdMidi = 64, fifthMidi = 67) // C4 E4 G4
+        val frames = listOf(
+            triad,
+            triad,
+            silenceFrame(),
+            silenceFrame(),
+        )
+        val analyses = collectAll(useCaseFor(ListAudioFrameSource(frames)), frames.size)
+            .map { it.getOrThrow() }
+        analyses.forEach(::assertSanitized)
+
+        assertNull("Chord must need two consecutive consistent frames", analyses[0].chord)
+        val detected = analyses[1].chord
+        assertNotNull("Expected C major on the second triad frame", detected)
+        assertEquals(PitchClass.C, detected!!.root)
+        assertEquals(ChordQuality.MAJOR, detected.quality)
+        assertNull("Silence must clear the detected chord on the first silent frame", analyses[2].chord)
+        assertNull(analyses[3].chord)
     }
 
     // --- Error mapping ------------------------------------------------------
